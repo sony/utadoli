@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/attestation-record.json",
+  "title": "attestation-record",
+  "description": "The signature at the final verification human gate. A write-once record that serves as the compliance evidence trail, one per run. The final artifact that records what this run did and who signed it. **What a signature vouches for is the signed substance, the things the signer judged**: the concluded license of each distribution unit, the copyright notices, and the attribution file with the license texts that carry them. It does not vouch for the whole set of files the recipient receives: the SBOMs, the self-describing binary and the auxiliary documents are the tool's output, not something the signer judged. No check holds the licenses the SBOMs give against the approved conclusion. A file outside the substance that a check refused is listed in not_yet_deliverable and must not be handed over until a fixed version makes it again. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCommon definitions (contentHash) are factored out into schemas/v1/common-defs.json and referenced with $ref by full URL. The $id is an identifier, not a download location: nothing fetches it. This is a record of a name and a date and time, not a key-based digital signature (v1).",
+  "type": "object",
+  "required": ["schema_version", "run", "verification", "deliverables", "acknowledged", "signer", "signed_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema of this file."
+    },
+    "run": {
+      "type": "object",
+      "description": "The target run (package x version x configuration).",
+      "required": ["coordinate"],
+      "additionalProperties": false,
+      "properties": {
+        "coordinate": {
+          "type": "string",
+          "description": "Human-readable coordinates and configuration label (e.g. github/example/foo/1.2.3/default)."
+        },
+        "path": {
+          "type": "string",
+          "description": "Recorded relative to the run directory; resolved to the full real path for display."
+        },
+        "config_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Hash of the canonicalized build configuration (matches manifest)."
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "description": "The verification result that was signed.",
+      "required": ["result_hash", "gate"],
+      "additionalProperties": false,
+      "properties": {
+        "result_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of verification-result.json. If a re-run changes the result, sign again."
+        },
+        "gate": {
+          "enum": ["approvable", "approvable-not-yet-deliverable"],
+          "description": "A signature can be placed only when approvable (blocked=0 and unresolved needs-review=0) or approvable-not-yet-deliverable (the only blocked checks found faults in files outside the signed substance; those files are in not_yet_deliverable). The orchestrator holds the gate."
+        }
+      }
+    },
+    "deliverables": {
+      "type": "array",
+      "description": "The files that carry the signed substance, as the signer saw them: the attribution file (report/ATTRIBUTION_NOTICES.txt) and the license texts (report/LICENSES/). Referred to by path and content hash. Files outside the substance are not listed, because the signature does not vouch for them.",
+      "items": {
+        "type": "object",
+        "required": ["path", "content_hash"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string" },
+          "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+          "role": {
+            "type": "string",
+            "description": "Role of the artifact (attribution-notices, license-texts)."
+          }
+        }
+      }
+    },
+    "not_yet_deliverable": {
+      "type": "array",
+      "description": "The files outside the signed substance that a check refused, which must not be handed over until a fixed version makes them again: path, content hash, and the verification check that refused it (copied from verification-result.json, whose content hash is verification.result_hash). Present exactly when verification.gate is approvable-not-yet-deliverable. Not acknowledged: a broken file is not one that may be handed over as it is. The run stays open; a fixed version makes the files again and asks for the signature over the new result.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "content_hash", "check_id"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "description": "Run-relative path (under report/, or supplied/ for a self-describing binary)." },
+          "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+          "check_id": { "type": "string", "description": "checks[].id in verification-result.json." }
+        }
+      }
+    },
+    "not_covered": {
+      "type": "array",
+      "description": "What this signature does not cover: what the licenses ask of whoever provides the software, which the run did not check and never asked the signer to confirm (verification-result.json left_to_the_provider, copied unchanged). Present when the verification result has that field, empty included.",
+      "items": {
+        "type": "object",
+        "required": ["unit", "action", "from_licenses", "obligations"],
+        "additionalProperties": false,
+        "properties": {
+          "unit": { "type": "string" },
+          "action": { "type": "string" },
+          "from_licenses": { "type": "array", "items": { "type": "string" } },
+          "obligations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["license", "kind", "obligation_ref"],
+              "additionalProperties": false,
+              "properties": {
+                "license": { "type": "string" },
+                "kind": { "enum": ["must", "must-not"] },
+                "obligation_ref": { "type": "string" },
+                "condition": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "acknowledged": {
+      "type": "array",
+      "description": "List of points that are knowingly accepted in signing. Empty means \"no remaining concerns\". The screen expresses the assurance level through this, and does not show the internal terms (complete/limited).",
+      "items": {
+        "type": "object",
+        "required": ["item"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "type": "string", "description": "An accepted point (one line in plain language)." },
+          "note": { "type": "string" },
+          "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
+          "grounds_ref": {
+            "type": "string",
+            "description": "Deterministic id of the related verification check (optional)."
+          }
+        }
+      }
+    },
+    "assurance": {
+      "type": "object",
+      "description": "Assurance level. Not chosen by a person; derived from the verification state. A behind-the-scenes audit tag, not shown on the signing screen.",
+      "$comment": "Optional. Not used for screen display.",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": ["limited", "complete"],
+          "description": "limited = no problems as far as was noticed (default). complete = full coverage, and zero residual risks and zero unresolved items needing review."
+        }
+      }
+    },
+    "residual_risk_note": {
+      "type": "string",
+      "description": "Caveats on remaining risks. They accompany what the recipient receives. This version does not write this field."
+    },
+    "signer": {
+      "type": "object",
+      "description": "The signer. A deliberate signature by name; not auto-filled from the OS or git user.",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The name the signer gives explicitly." },
+        "role": { "type": "string", "description": "Optional." },
+        "org": { "type": "string", "description": "Optional." },
+        "source": {
+          "enum": ["declared", "local-policy"],
+          "description": "Where the authority on who may sign comes from. declared = the signer's own statement. local-policy = an organisation's policy names who may sign; this version reads no such policy, so it records declared."
+        }
+      }
+    },
+    "signed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Date and time of the signature."
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "The files that cannot be handed over yet are listed exactly when the gate says there are some.",
+      "if": { "properties": { "verification": { "properties": { "gate": { "const": "approvable-not-yet-deliverable" } } } } },
+      "then": { "required": ["not_yet_deliverable"] },
+      "else": { "not": { "required": ["not_yet_deliverable"] } }
+    }
+  ]
+}

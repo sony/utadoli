@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/captured-metadata.json",
+  "title": "captured-metadata",
+  "description": "Output 3 of stage 4 trace: the index entry for one captured file. Files that appear only partway through the build (such as generated sources that chained rules delete partway through) are preserved under their content-hash name before they disappear (captured/<sha256>/file); this is the shape of the metadata.json placed next to each one. One per captured file. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThe shared definition (contentHash) is $ref'd from schemas/v1/common-defs.json by full URL. Only files found in neither upstream nor build-environment are preserved (compared against known hashes; only unknown ones are copied). The same content is written only once (content-addressed). The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "content_hash", "original_path", "observation_point"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "The schema version of this file." },
+    "content_hash": {
+      "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+      "description": "Content hash of the preserved file. Matches the storage directory name captured/<sha256>/."
+    },
+    "original_path": {
+      "description": "Original location during the build (a path relative to the run directory). When files with the same content existed at several locations during the build, all of them are held as an array. The store is content-addressed, so there is only one physical copy, but stage 3 scan does not walk a path that is missing from the index, and processing moves downstream without a file-level cell for that path. For a single location, write a string.",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true }
+      ]
+    },
+    "observation_point": {
+      "enum": ["compiler-invocation", "install-staging"],
+      "description": "When the observation was made. compiler-invocation = a file a build output's record names, observed at compiler invocation (both implementation options [plugin/wrapper] observe at the same point). install-staging = a distribution unit's file the build wrote itself (zlib.pc, which configure writes from zlib.pc.in), found in the install staging: text, carrying no record and matching no material, so the file itself is what is examined."
+    }
+  }
+}

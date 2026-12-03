@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+name: Feature request
+description: You need the tool to support something it does not support yet (an ecosystem, a format, a standard).
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not paste information about the software you provide. See CONTRIBUTING.md.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The ecosystem, format or standard, and the version of it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: What you cannot do today without it.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it should work (optional)
+      description: If a standard or a public tool already defines the behavior, link it.
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed information that is not mine to publish.
+          required: true
+        - label: I agree to follow this project's Code of Conduct (CODE_OF_CONDUCT.md).
+          required: true

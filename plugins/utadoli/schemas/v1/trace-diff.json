@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/trace-diff.json",
+  "title": "trace-diff",
+  "description": "Output 2 of stage 4 trace: the before/after diff of the build. Covers the whole build workspace (including the install staging area) and holds the files the build added, removed or changed, plus the install records (the source of distribution unit candidates). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nDoes not keep a full listing of all files before and after the build (snapshot); keeps only the diff and the install records. The full listing is large, and the upstream inventory is already held by the manifest's files index and partitions, so it is not held twice. All paths are relative to the run directory (the workspace name and the staging name are fixed by the actual build). The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "diff", "installations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "The schema version of this file." },
+    "diff": {
+      "type": "object",
+      "description": "The before/after diff of the build. Each list is a list of paths relative to the run directory (may be an empty array). Content hashes are not held here (the authoritative ones are trace-result and manifest).",
+      "required": ["added", "removed", "changed"],
+      "additionalProperties": false,
+      "properties": {
+        "added": { "type": "array", "items": { "type": "string" }, "description": "Files newly created by the build." },
+        "removed": { "type": "array", "items": { "type": "string" }, "description": "Files that disappeared during the build." },
+        "changed": { "type": "array", "items": { "type": "string" }, "description": "Files whose contents changed." }
+      }
+    },
+    "installations": {
+      "type": "array",
+      "description": "Install records. The source of distribution unit candidates.",
+      "items": {
+        "type": "object",
+        "required": ["name", "installed_files"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "description": "Label of what was installed (the candidate distribution unit name)." },
+          "installed_files": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "List of paths placed in the install staging area."
+          }
+        }
+      }
+    }
+  }
+}

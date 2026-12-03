@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# The pin of the reference data that upstream publishes as releases. Read by
+# scripts/reference_pin.py, which the fetch scripts use, so the value cannot
+# drift between them.
+#
+#   <name> <release tag> <commit the tag names>
+#
+# A run fetches the data at the tag, and stops (exit 2) when the tag no longer
+# names the commit: a tag can move, the commit cannot. The run manifest records
+# both, as before.
+#
+# Only data with release tags is pinned here. The OSADL obligation database and
+# compatibility matrix have no releases (the site serves its current version
+# only), so a run takes the version the site serves and records its timestamp.
+#
+# The tag changes only with a new release of the plugin, together with the
+# toolchain image (containers/README.md, "When the versions change").
+spdx_license_list v3.29.0 31ba1a50e5397e00a304dbadc76531740e89ee48

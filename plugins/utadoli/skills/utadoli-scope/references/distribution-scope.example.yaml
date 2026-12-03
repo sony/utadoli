@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# distribution-scope.yaml -- the declaration a person confirms: what this component is used as,
+# how it is used, and what is provided.
+# The comment on each line explains that item. It appears, line by line, on the screen where you approve.
+# The notes on writing below are not shown on screen. The values below are an example.
+#
+# Notes on writing:
+#   - Candidates come out automatically as a draft. A person confirms them.
+#   - If the component is not built at all, build.steps can be left out; if no environment variable is passed, build.env can be.
+#   - When it is built, build.steps goes as far as installing what was built. The names of the installed files decide the
+#     candidate distribution units, so if nothing is installed no candidate arises and the trace stage stops.
+#   - The six usage items are asked on choice screens, and usage-answers keeps what was chosen. Write the
+#     answer line and the values exactly as scope_usage.py prints them for the reply; do not choose a value
+#     yourself. An item the person answered item by item ("None of these fits") is written as confirmed.
+#     When it is not known, its value is unknown-<reason> (for example unknown-pending-review).
+#   - The files of a distribution unit may be incomplete the first time (the trace stage refines them from the real build).
+#     Write each file as its exact path; only excludes takes patterns.
+#   - A set of files handled by one judgment is bundled into one unit and listed under files.
+#   - To keep the reason for a judgment on a distribution unit, add reason (a reason word) and comment (free text).
+#     A unit decided not to be distributed requires reason.
+#   - Write the reason for an exclusion as a short word such as documentation or test.
+#   - The format is checked against schemas/v1/distribution-scope.json (validate.py can check it).
+#   - Not in this version: a static library (.a) as a distribution unit (its build records cannot all be read),
+#     a purl without download_url, or an archive other than tar (the source stage fetches only a tar archive
+#     named by download_url), usage per distribution unit (obligations follow the one usage above), and a
+#     CPU other than linux/amd64 for what you provide (build.platform; the build runs for linux/amd64 only).
+#   - When build.steps is given, build.platform is required. A component that is not built can leave it out.
+
+schema_version: "1"               # The version of this file's format.
+
+package:                          # What is analyzed (a record of fact, not a choice)
+  name: libfoo                    # The component's name
+  version: 1.2.3                  # Version
+  purl: pkg:generic/libfoo@1.2.3?download_url=https://example.org/libfoo-1.2.3.tar.gz   # Canonical identifier (Package URL)
+
+build:                            # How it is built. type is a label for people; its meaning is not interpreted
+  type: autotools                 # Kind label (autotools / cmake / meson / none and so on, free)
+  platform: linux/amd64           # The operating system and CPU the built files run on in what you provide. This version takes
+                                  #   linux/amd64 only: it builds for no other CPU, and some packages build different sources for another one
+  steps:                          # Commands to run, top to bottom
+    - ./configure --prefix=/usr --without-x
+    - make
+    - make install DESTDIR=$INSTALL_ROOT  # The step that installs what was built under INSTALL_ROOT.
+                                          # The names of the files installed here decide the candidate units you provide
+  env:                            # Environment variables passed (any name; values are strings)
+    CC: gcc
+
+trace: on                         # Whether to build so that which sources each binary came from can be traced later.
+                                  #   on = build so it can be traced / off = do not.
+                                  #   Without this line it is treated as on (traced).
+
+usage-answers:                    # What was chosen on the screens that ask how it is used, kept by the choice's name
+  where-copies-go: [software-handed-out]   # Where copies of it go
+  how-used: [shared-library]      # How it is used in what you provide
+  upstream-changed: [not-changed] # Whether the upstream source was changed before building
+
+usage:                            # How this component is used. The obligations that apply follow from here
+                                  #   Each item can be written as a value alone, or as a value with the reason
+                                  #   the run gave it that value. The comment lines keep what the item means, and
+                                  #   the judgment only this run can make goes in reason. Mixed into one comment,
+                                  #   the reader cannot tell where the general explanation ends and this run's
+                                  #   judgment begins
+  modified:                       # Whether the upstream source was modified (edits, additions, deletions, patches). true / false
+                                  #   Settings passed from outside, such as build arguments, do not count as modifications
+    value: false                  # The value. Without this line the declaration is not complete
+    reason: Derived from choice 2 on the screen 'Did you change the upstream source of it before building it?'
+  coupling:                       # How it is combined. One of:
+                                  #   mere-aggregation = provided alongside only / process-call = called as a separate process /
+                                  #   dynamic-link = dynamically linked / static-link = statically linked / source-integration = source copied in
+    value: dynamic-link
+    reason: Derived from choice 1 on the screen 'How is it used in what you provide?'
+  distribution:                   # Who receives copies. external = outside the organization / internal = inside the organization only /
+                                  #   none = no one receives a copy (only run on your own servers, for example).
+                                  #   With internal and none, this tool's default fires none of the obligations that handing over a copy
+                                  #   triggers. If network-service is true, the network use case of the obligation data still fires.
+    value: external
+    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+  partner:                        # What it is combined with. proprietary = own non-public code / other-oss = other OSS / standalone = nothing
+    value: proprietary
+    reason: Derived from choice 1 on the screen 'How is it used in what you provide?'
+  network-service:                # Whether its functions are offered over a network (it selects the network use case of the obligation data). true / false
+    value: false
+    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+  user-product:                   # Whether it is provided built into a device that individuals or households buy and use. true / false
+                                  #   When true, the obligation data's case for such devices is selected.
+                                  #   Of the six items, only this line is optional. Without it, the run says it was not judged
+                                  #   (it is not dropped silently). Leaving it out and false are different things
+    value: false
+    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+
+distribution-units:               # The units you provide. Listing them is what defines what is provided.
+                                  #   It also decides which files stage 7 conclusion asks you about: the source files built
+                                  #   into these units, and the file each license's full text is taken from. If stage 4 trace
+                                  #   cannot follow the build of a unit, stage 7 conclusion asks about every file of the package
+  - name: libfoo.so.1             # The unit's name (the soname, for a shared library)
+    type: shared-library          # Kind label (shared-library / executable and so on, free)
+    distribution-form: binary     # The form this unit's files are handed over in. source = as source / binary = not source /
+                                  #   source-and-binary = both. It is about this unit's files, not the whole source tree
+    files:                        # The files that make up this unit (exact relative paths after install)
+      - usr/lib/libfoo.so.1.2.3
+
+non-distribution-units:           # Units considered as candidates and decided not to be distributed (one entry = one judgment).
+                                  #   Files such as documentation and tests that need no consideration at all are left out with excludes below
+                                  #   (the line is whether a judgment was needed). This only takes them out of the distribution
+                                  #   assessment; they stay in the detection records. Stage 7 conclusion does not ask about
+                                  #   a source file built only into these units (when stage 4 trace can follow the build).
+                                  #   A static library (.a) is recorded here, never under distribution-units.
+                                  #   If what you provide includes one, this run does not cover it
+  - name: libfoo.a                # The unit's name, or a name a person gives the group
+    type: static-library          # Kind label (free)
+    files:                        # The files concerned (exact relative paths after install)
+      - usr/lib/libfoo.a
+    reason: alternative-form-not-distributed   # Why it is not distributed. Common reasons: alternative-form-not-distributed = another
+                                  #   form of the same function is distributed / build-time-only = used only at build time /
+                                  #   not-in-this-product = not used in what you provide / other = other
+    comment: Only the shared library is provided.   # The background of the judgment
+
+  - name: development-headers
+    type: header-set
+    files:
+      - usr/include/foo.h
+    reason: build-time-only
+    comment: Development headers used only at build time.
+
+excludes:                         # Installed files that need no decision and go in no unit (only taken out of the distribution assessment;
+                                  #   they stay in the detection records). Paths in the install tree, like files above -- never doc/** or test/**
+                                  #   of the source tree. Stage 7 conclusion asks about the source files built into the
+                                  #   distribution units, so it asks nothing about what went into a file excluded here
+  - pattern: usr/share/doc/**     # Pattern of installed paths not provided
+    reason: documentation         # Reason (documentation / test and so on)

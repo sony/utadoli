@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/report-result.json",
+  "title": "report-result",
+  "description": "The part of the stage 9 report output that is not a shipped document. It holds the grounds shown at the manual-approval gate. Attribution is expressed as one \"group\" per license identifier; one group = the identifier, its full text and its provenance, the author notices published under it and their provenance, and the names that appear but were not treated as rights holders, with the reason. Groups are used so that, when a conclusion has several licenses such as `A AND B`, the correspondence between licenses and authors is not lost. The shipped documents (ATTRIBUTION_NOTICES.txt, LICENSES/) carry neither identifiers nor provenance, so this record is the only thing that links the two. It is placed directly under the run, not inside report/. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nSame shape as the stage 7 conclusion and stage 8 assessment result files, but a per-license record rather than per-unit. The gate decision itself is held by the ledger in manifest (the gate object); this file holds what the script took and from where. Common definitions are referenced with $ref by full URL to schemas/v1/common-defs.json. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "based_on", "package", "plan", "decisions", "heading", "departures", "attribution_groups", "author_detection", "written"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version (per file)."
+    },
+    "based_on": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Reference to the conclusion (conclusion-result.json) this output was built on.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the conclusion." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the conclusion."
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "description": "The OSS name and version as the declaration (distribution-scope.yaml) states them, and the CPU it was built for. The script reads them from the declaration itself, so the declaration is a component of this stage's freshness key; the orchestrator does not pass them by value.",
+      "properties": {
+        "name": { "type": "string", "description": "OSS name (e.g. zlib)." },
+        "version": { "type": "string", "description": "OSS version (e.g. 1.3)." },
+        "platform": { "enum": ["linux/amd64"], "description": "The declaration's build.platform: the operating system and CPU what is provided was built for. The recipients' guide and REPORT.md say it, so a recipient can tell which CPU they describe. The SBOMs do not: neither SPDX 2.3 nor CycloneDX 1.6 has a field for a CPU. Absent when the declaration builds nothing (no build.steps, so no build.platform). Not in the plan: it is no choice of the person's." }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "The plan the person approved before the build (stages/report-plan.json). The build makes the plan again from the same inputs and refuses when it differs.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the plan." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash", "approved_by", "approved_at"],
+      "description": "The person's approval of the plan and their choices (overrides/report.json), which this build read.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the decisions file." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "approved_by": { "type": "string", "description": "Who approved the plan, \"Name <email>\"." },
+        "approved_at": { "type": "string", "description": "When the plan was approved." }
+      }
+    },
+    "heading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["option", "value", "chosen_by"],
+      "description": "The heading the attribution file names the OSS with, and which of the plan's options it is.",
+      "properties": {
+        "option": { "type": "string", "enum": ["name", "name-version", "written"], "description": "name = the declared name only (taken when nothing is changed) / name-version = the name and the version / written = the heading the person wrote, confirmed in the wording file (value:). The heading is the person's to decide, so a change asks no reason and is not a departure." },
+        "value": { "type": "string", "description": "The heading as written in the attribution file." },
+        "chosen_by": { "type": "string", "enum": ["rule", "person"] }
+      }
+    },
+    "departures": {
+      "type": "array",
+      "description": "Every row of the plan the person changed from the rule's default, with the person's reason. Empty when the default was approved, in which case the deliverables are byte for byte what the rules make. Each may point to a gap in the rules.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["row", "default", "choice", "reason"],
+        "properties": {
+          "row": { "type": "string", "description": "The plan's row id." },
+          "default": { "type": "string", "description": "The option the rule chose." },
+          "choice": { "type": "string", "description": "The option the person chose." },
+          "reason": { "type": "string", "description": "The person's reason, as confirmed in the wording file." },
+          "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+        }
+      }
+    },
+    "attribution_groups": {
+      "type": "array",
+      "description": "Attribution groups. One per identifier obtained by breaking down the distribution unit's conclusion, in semantic order (the order in the conclusion; not alphabetical).",
+      "items": { "$ref": "#/$defs/attributionGroup" }
+    },
+    "legal_documents": {
+      "type": "array",
+      "description": "The package's own documents the plan offered (its legal-document rows), each put in whole into ATTRIBUTION_NOTICES.txt or left out, and who settled it. Optional.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "content_hash", "included", "chosen_by"],
+        "properties": {
+          "path": { "type": "string", "description": "The file, relative to the run." },
+          "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "Content hash of the file as it was put in (its bytes before any encoding was applied)." },
+          "included": { "type": "boolean", "description": "Whether it is put in whole." },
+          "chosen_by": { "type": "string", "enum": ["rule", "person"], "description": "rule = the plan's default stood / person = the person chose." },
+          "decided_by_person": { "$ref": "#/$defs/personMark" },
+          "read_as": { "type": "string", "description": "The encoding the file was read in, when it is not UTF-8: the person's choice, or the first of the encodings that all read it the same." },
+          "read_as_chosen_by": { "type": "string", "enum": ["rule", "person"], "description": "Present with read_as. rule = every encoding the file can be read in gives the same characters / person = the person chose the reading." },
+          "transforms": { "$ref": "#/$defs/transforms", "description": "The changes made to the file's bytes to bring them to the deliverables' line convention (line-endings-to-lf, drop-trailing-empty-lines), in the order applied. Absent when the bytes are put in as read." }
+        }
+      }
+    },
+    "author_detection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["detector", "exhaustive"],
+      "description": "What the list of author lines comes from, and how much it can claim. The record itself states that it is not exhaustive (so that readers do not confuse \"0 found\" with \"not collected\").",
+      "properties": {
+        "detector": { "type": "string", "description": "What detected it (e.g. scancode authors)." },
+        "exhaustive": { "type": "boolean", "description": "Whether it is exhaustive. false, because there are prose acknowledgments that the scan does not pick up." },
+        "note": { "type": "string", "description": "One supplementary sentence." }
+      }
+    },
+    "written": {
+      "type": "array",
+      "description": "What the recipient receives, as written by this transformation. These are opened and shown at the gate, and are named by content hash.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "content_hash", "bytes"],
+        "properties": {
+          "path": { "type": "string", "description": "Path relative to the run." },
+          "content_hash": {
+            "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+            "description": "Content hash of the written file."
+          },
+          "bytes": { "type": "integer", "minimum": 0, "description": "Number of bytes." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "transforms": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/transformName" },
+      "description": "The changes stage 9 report made to the upstream bytes before they reach the recipient, in the order the tool applies them. Empty when the bytes are handed over as read. A name not in transformName is refused, so a change the list does not name cannot be recorded."
+    },
+    "transformName": {
+      "type": "string",
+      "enum": ["strip-utf8-bom", "decode-to-utf8", "line-endings-to-lf", "drop-comment-delimiters", "lift-out-of-comment", "drop-trailing-empty-lines", "add-final-newline", "scanner-reading", "collapse-whitespace", "merge-same-notice", "merge-same-declaration"],
+      "description": "strip-utf8-bom = the UTF-8 byte order mark at the start of the file is left out. decode-to-utf8 = the file is not written in UTF-8, so its bytes are read in the encoding the person chose (or in the one reading every encoding they can be read in gives). The bytes are then written in UTF-8, every character as it was (license_text.read_as says which). line-endings-to-lf = each line break written as CR LF, or as CR alone, is written as LF (the deliverables are written with LF). drop-comment-delimiters = the /* that opens a comment on the first line and the */ that closes it on the last line are taken off, with the lines they leave empty (tiers 3 and 4). lift-out-of-comment = the comment marker at the start of each line, one space after it, the spaces at the end of each line and the empty lines at the end are taken off (tiers 3 and 4). drop-trailing-empty-lines = the empty lines after the last line are left out (the deliverables end with exactly one line break). add-final-newline = a line break is added after the last line, which the file ends without. scanner-reading = the scanner's reading of a notice or an author line is put in, because the characters it read could not be found in the file's lines. The scanner writes every character in ASCII and changes or drops some punctuation, so a name may be spelled differently from the file. collapse-whitespace = each run of spaces and line breaks becomes one space, none left at either end. merge-same-notice = notices that state the same fact are put in once, in the spelling read first, with every place they were read kept as a source. merge-same-declaration = lines declaring the licence in the same words are put in once, where first read, with every place they were read kept as a source (tier 4). The same names, in the same order, as TRANSFORMS in transform_report.py."
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash", "location"],
+      "description": "Where the grounds are (in a form the gate can open: an existing path, a content hash, and a location).",
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of that file."
+        },
+        "location": { "type": "string", "description": "Start line-end line." },
+        "statement": { "type": "string", "description": "A notice read in more than one spelling: the spelling this place carries (upstream text). Absent when every place carries the same spelling." },
+        "read_as": { "type": "string", "description": "A copyright notice's place whose lines are not all UTF-8 and whose characters stage 9 took from the file (decode-to-utf8): the encoding it read those lines in -- the one every encoding they can be read in agrees on, or the one the person chose for the file. Stage 10 reads the lines again in this encoding alone (notices/as-in-source). Absent when every line taken is UTF-8, and when the scanner's reading is kept (scanner-reading)." }
+      }
+    },
+    "licenseText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "tier_name", "path", "content_hash", "location", "extent", "transforms", "why"],
+      "description": "Where, and at which tier, the full text for that identifier was taken. Tiers are divided by \"what it is written in\", not by file name or directory (whether a file is a license document has already been judged by its content).",
+      "properties": {
+        "part_id": { "type": "string", "description": "Only in a group whose `A WITH B` was searched as its two parts: the part this text is of (A in license_text, B in exception_text), which is also its file name under LICENSES/." },
+        "tier": {
+          "type": "integer",
+          "enum": [1, 2, 3, 4, 5],
+          "description": "1 = license document / 2 = reading material that is not a license document / 3 = leading comment in a source file. Tier 4 = no file carries the full text, so the lines the package wrote declaring the license stand in its place (LICENSES/ gets no file for that identifier). Tier 5 = no file carries the full text or a line declaring the license, so nothing stands in its place. In that case the group carries its copyright notices alone, LICENSES/ gets no file, and REPORT.md says whoever provides it prepares the text (path, content_hash and location are null)."
+        },
+        "tier_name": { "type": "string", "description": "Program-facing name of the tier." },
+        "path": { "type": ["string", "null"], "description": "Relative path of the file the full text was taken from (null at tier 5, where nothing was taken)." },
+        "content_hash": {
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            { "type": "null" }
+          ],
+          "description": "Content hash of the file it was taken from (the hash of the whole file, even when only a range was taken; null at tier 5)."
+        },
+        "location": { "type": ["string", "null"], "description": "The range taken (start line-end line; null at tier 5)." },
+        "extent": {
+          "type": "string",
+          "enum": ["whole-file", "matched-span", "declaration-lines", "nothing"],
+          "description": "Whether the whole document (tier 1), only the matched range (tiers 2 and 3), the lines declaring the license (tier 4, listed in declaration_lines), or nothing (tier 5) were taken."
+        },
+        "comment_prefix_stripped": {
+          "type": ["string", "null"],
+          "description": "Comment markers removed at tier 3 (null if none were removed). The markers belong to how the language is written and are not part of the license text."
+        },
+        "comment_prefix": {
+          "type": ["string", "null"],
+          "description": "Comment markers found at tier 2 (not removed)."
+        },
+        "transforms": { "$ref": "#/$defs/transforms" },
+        "why": { "type": "string", "description": "One sentence on why that tier answered." },
+        "declaration_lines": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Tier 4 only: the lines declaring the license, in the order first read, each put in once. The group's text in ATTRIBUTION_NOTICES.txt is these statements, one per line. path, content_hash and location above are the first source of the first line.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statement", "sources", "transforms"],
+            "properties": {
+              "statement": { "type": "string", "description": "The line as carried, lifted out of its comment (upstream text)." },
+              "sources": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/provenance" },
+                "description": "Every place this wording was read."
+              },
+              "transforms": { "$ref": "#/$defs/transforms" }
+            }
+          }
+        },
+        "read_as": {
+          "type": "array",
+          "description": "Present when bytes handed over come from a file not in UTF-8: how each such file was read. In the plan's groups the encoding is null (not yet chosen); in the record, the encoding the person chose.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "encoding", "lines_not_in_utf8"],
+            "properties": {
+              "path": { "type": "string" },
+              "encoding": { "type": ["string", "null"], "description": "The encoding the file was read in: the one the person chose (a file-encoding row of the plan), or, when every encoding the lines can be read in gives the same characters, the first of them." },
+              "chosen_by": { "type": "string", "enum": ["rule", "person"], "description": "Present with an encoding. rule = every encoding the lines can be read in gives the same characters, so nobody was asked / person = the person chose the reading." },
+              "lines_not_in_utf8": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+            }
+          }
+        },
+        "other_candidates": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Every other file carrying this identifier's full text, down all the tiers, in the order the ranked search ranks them. Always present, even when empty, so that the gate can say \"no other candidates\"."
+        },
+        "chosen_by": { "type": "string", "enum": ["rule", "person"], "description": "Whether the ranked search's default or the person's choice in the plan took this text." },
+        "decided_by_person": { "$ref": "#/$defs/personMark" },
+        "tiers_passed_over": {
+          "type": "array",
+          "description": "Why the higher tiers came up empty, so that a person can tell \"0 found\" from \"not searched\".",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tier", "tier_name", "why"],
+            "properties": {
+              "tier": { "type": "integer", "description": "The tier that came up empty." },
+              "tier_name": { "type": "string", "description": "Program-facing name of the tier." },
+              "why": { "type": "string", "description": "What was searched for and not found." }
+            }
+          }
+        }
+      }
+    },
+    "notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "sources", "transforms"],
+      "description": "One copyright notice. The wording is kept verbatim (variant spellings are absorbed only when matching; the shipped documents show the original spelling).",
+      "properties": {
+        "statement": { "type": "string", "description": "Original text of the copyright notice." },
+        "holder": { "type": ["string", "null"], "description": "Rights holder (as extracted by the scan)." },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/provenance" },
+          "description": "Files that carry this notice (all of them, if the same notice is in several files)."
+        },
+        "transforms": { "$ref": "#/$defs/transforms" },
+        "holders_in_text": { "type": "boolean", "description": "A notice of copyright_notices: whether every name of its holder, split at \",\" and \"and\" and compared apart from case, accents and spacing, is named by a notice inside the bundled text. False when no holder was read. Only tells the group's screen (holders_against_text)." },
+        "decided_by_person": { "$ref": "#/$defs/personMark" },
+        "named_by_person": { "type": "boolean", "const": true, "description": "A line the person named (file and line) in a file concluded as the group's licence, read from the file by the tool (the plan's added-line row); its holder is null, since no scanner read it." },
+        "spelling_decided_by_person": {
+          "$ref": "#/$defs/personMark",
+          "description": "The person chose a spelling other than the one read first (the plan's notice-spelling row)."
+        }
+      }
+    },
+    "personMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "description": "Present when the person's choice in the plan, not the rule, put this here: a name the rule does not treat as a rights holder, a line the person named, or the spelling the person chose.",
+      "properties": {
+        "reason": { "type": "string", "description": "The person's reason, as confirmed in the wording file." },
+        "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+      }
+    },
+    "attributionGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license_id", "units", "license_text", "main", "copyright_notices",
+                   "names_not_treated_as_rights_holders", "holders_against_text",
+                   "tally"],
+      "description": "The group for one license identifier.",
+      "properties": {
+        "license_id": { "type": "string", "description": "Standard SPDX identifier. Not shown in the shipped documents." },
+        "units": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Distribution units whose conclusion contains this identifier."
+        },
+        "license_text": { "$ref": "#/$defs/licenseText" },
+        "exception_text": { "$ref": "#/$defs/licenseText", "description": "Only for an `A WITH B` whose whole text no file carries as one match, searched as its two parts: the exception's text, carried after the licence's (license_text, which is then the text of A alone). Each part goes under LICENSES/ as <part_id>.txt. A part no file carries the text of is tier 5 here, with part_id." },
+        "main": { "type": "boolean", "description": "Whether this is the group of the main licence, which the package's section of ATTRIBUTION_NOTICES.txt holds after the heading: the first group, in the conclusion's order, whose text is the whole of a file at the top of the package. At most one group is." },
+        "copyright_notices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/notice" },
+          "description": "The group's list of notices: those read in the shipped files concluded under this identifier, merged where they are the same apart from spelling, in the order of their characters. Not held against the notices inside the bundled text."
+        },
+        "holders_against_text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text_notices", "named", "not_named"],
+          "description": "How many notices of copyright_notices have their rights holders named by a notice inside the bundled text (each notice's holders_in_text). It only tells the group's screen: nothing written depends on it.",
+          "properties": {
+            "text_notices": { "type": "integer", "minimum": 0, "description": "How many notices interpretation found inside the lines the chosen text takes (0 for declaring lines and for nothing)." },
+            "named": { "type": "integer", "minimum": 0, "description": "Notices whose holder names are all named in the text." },
+            "not_named": { "type": "integer", "minimum": 0, "description": "Notices with a holder name the text does not name, or with no holder read." }
+          }
+        },
+        "copyright_notices_left_out": {
+          "type": "array",
+          "description": "Notices the person took out of the attribution file, naming the file and the line one was read at, with the reason (the plan's copyright-notice row chosen leave-out). Stage 10 verification reads it: a rights holder's name that only these carried is the person's decision, not a notice lost.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statement", "holder", "sources", "why_left_out", "decided_by_person"],
+            "properties": {
+              "statement": { "type": "string", "description": "The notice as the plan showed it." },
+              "holder": { "type": ["string", "null"], "description": "Rights holder (as extracted by the scan)." },
+              "sources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provenance" }, "description": "Every place the notice was read." },
+              "why_left_out": { "type": "string" },
+              "decided_by_person": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["by", "at", "reason"],
+                "properties": {
+                  "by": { "type": "string", "description": "Who approved the plan that took it out." },
+                  "at": { "type": "string", "description": "When (ISO 8601)." },
+                  "reason": { "type": "string", "description": "The person's reason, as confirmed in the wording file." },
+                  "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+                }
+              }
+            }
+          }
+        },
+        "names_not_treated_as_rights_holders": {
+          "type": "array",
+          "description": "Names that appear but were not treated as rights holders. A reason is always given.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path", "location", "why_not_a_rights_holder"],
+            "properties": {
+              "name": { "type": "string", "description": "The name that appeared." },
+              "path": { "type": "string", "description": "Relative path of the file that contains the name." },
+              "content_hash": {
+                "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+                "description": "Content hash of that file."
+              },
+              "location": { "type": "string", "description": "Start line-end line." },
+              "why_not_a_rights_holder": { "type": "string", "description": "Why it was not treated as a rights holder." }
+            }
+          }
+        },
+        "detections_not_read_as_names": {
+          "type": "array",
+          "description": "What the scanner detected as naming an author but took from inside a sentence: as the file writes it, the text opens a bracket or a double quotation mark it does not close, or closes one it did not open (zlib's zconf.h gives \"gzip. (Files\"). Not shown on the plan, and not put in; kept here so a reader can see what was set aside. Absent in records made before 2026-12-02.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "path", "location", "why_not_a_name"],
+            "properties": {
+              "text": { "type": "string", "description": "The detected text, as the file writes it." },
+              "path": { "type": "string", "description": "Relative path of the file." },
+              "content_hash": {
+                "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+                "description": "Content hash of that file."
+              },
+              "location": { "type": "string", "description": "Start line-end line." },
+              "why_not_a_name": { "type": "string", "description": "Why it is not read as a name." }
+            }
+          }
+        },
+        "tally": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files_examined", "copyright_findings", "empty_notice_findings",
+                       "distinct_notices", "aggregated", "author_lines_found",
+                       "author_lines_naming_a_holder"],
+          "description": "Breakdown showing that the aggregation ran. Always output, so that a person can tell \"there were 0\" from \"the processing did not run\".",
+          "properties": {
+            "files_examined": { "type": "integer", "minimum": 0, "description": "Number of shipped files concluded under this identifier." },
+            "copyright_findings": { "type": "integer", "minimum": 0, "description": "Total number of copyright notices picked up, counting duplicates." },
+            "empty_notice_findings": { "type": "integer", "minimum": 0, "description": "Count of the findings above whose text is empty, which carry nothing to put in." },
+            "distinct_notices": { "type": "integer", "minimum": 0, "description": "Count after merging variant spellings." },
+            "aggregated": { "type": "integer", "minimum": 0, "description": "Count put in the separate aggregated list." },
+            "author_lines_found": { "type": "integer", "minimum": 0, "description": "Count of author lines not treated as rights holders, other than those counted in author_lines_naming_a_holder." },
+            "author_lines_naming_a_holder": { "type": "integer", "minimum": 0, "description": "Count of author lines left out because a notice of the group already names that person as a rights holder." },
+            "author_detections_not_read_as_names": { "type": "integer", "minimum": 0, "description": "Count of detections_not_read_as_names: what the scanner detected as naming an author but is not an author line, so counted in neither author_lines_found nor author_lines_naming_a_holder." },
+            "added_by_person": { "type": "integer", "minimum": 0, "description": "Count of the aggregated notices the person's choices in the plan put in (a name treated as a rights holder, or a line the person named). 0 when the default was approved." },
+            "left_out_by_person": { "type": "integer", "minimum": 0, "description": "Count of the notices the person took out (copyright_notices_left_out)." }
+          }
+        }
+      }
+    }
+  }
+}

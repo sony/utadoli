@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# report-wording.yaml -- the file in which you confirm, as wording kept in the
+# records, why you changed what the plan of stage 9 report (the stage that makes
+# what goes to the recipients) takes, and a heading you wrote for the attribution
+# file. You edit it at .side/report-wording.yaml in the run; once you confirm it,
+# it is put in the run at overrides/report-wording.yaml, which is the copy the
+# records name.
+#
+# What we ask of you:
+#   1. A draft is already in place. Change whatever you want to change.
+#   2. You may also save it unchanged. **That, too, becomes wording you confirmed.**
+#      The records then keep each text you left as it was as the run's draft
+#      that you confirmed, and each text you changed as yours.
+#      If a text you left as it was is your own words -- you gave it in the
+#      conversation and the run typed it in, or you said what it is to say --
+#      name it on the my_own_words line below and take away its "# ". The
+#      records then keep it as your own words, typed in by the run. Only you
+#      write that line; the run leaves it as a comment.
+#   3. When you have saved it, reply "confirmed". The text then goes into the records
+#      exactly as it is.
+#
+# Notes on writing:
+#   - Do not change the names (the left side, such as `license-text-mit:`).
+#     They tie each text to the change it is the reason for; changing one loses
+#     where it goes.
+#   - Write the text under the name after `|-`, indented (`|-` marks "the text starts
+#     here" and keeps a trailing line break out). A one-line heading may also be
+#     written on the same line.
+#   - Do not delete a text. Deleting one that still has a place to go stops the tool.
+#   - If the format is broken, the tool stops and records nothing (nothing goes further
+#     until it is fixed).
+#   - Only this text, as you confirm it, goes into the records. The exchange in the
+#     conversation does not.
+
+schema_version: "1"                # The version of this file's format.
+
+# my_own_words: []                 # Names of texts that are your own words, e.g.
+                                   # [name].
+
+wordings:                          # name -> text
+
+  # Reason for a change. One for each row of the plan you changed from what the
+  # rules take (a license text, a line added, a notice taken out). Say why.
+  license-text-mit: |-
+    <Why the recipients get this text of the license rather than the one the plan takes>
+
+  # A heading you wrote for the attribution file. It is the heading itself, in one
+  # line, and needs no reason.
+  heading-written: <The heading, as it is to be written>

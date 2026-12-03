@@ -1,0 +1,148 @@
+{
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT",
+  "description": "The screens on which the stage 1 scope gate asks how this component is used, and the table that derives the six usage values from the answers. render_scope.py --screen prints a screen from here and scope_usage.derive() derives the values from here. Name a choice by its key, never by its number: the number is its place in the list and changes when the list is reordered. The opening lines go on the gate's opening screen, once, because a screen that asks keeps its answers one line each.",
+  "unknown-value": "unknown-answered-dont-know",
+  "reason": "Derived from {choices} on the screen '{title}'",
+  "opening": [
+    "Later in this gate you are asked how you use it in what you provide, in",
+    "three questions (a fourth follows one of the answers). On each of them:",
+    "  - \"None of these fits\" asks you the same thing item by item instead.",
+    "  - \"I don't know\" lets the run go on with the answer under which the",
+    "    most obligations apply: copies go outside your organization inside a",
+    "    device that individuals or households buy, and are also used over a",
+    "    network; your own non-public program links it statically; the source",
+    "    was changed. You are asked again when the obligations are worked out."
+  ],
+  "screens": [
+    {
+      "key": "where-copies-go",
+      "title": "Where do copies of it go?",
+      "question": "Where do copies of it go? Choose every one that applies.",
+      "pick": "many",
+      "rules": {
+        "distribution": [
+          {"if-any": ["consumer-device", "business-equipment", "software-handed-out"], "value": "external"},
+          {"if-any": ["within-organization"], "value": "internal"},
+          {"if-any": ["over-network"], "value": "none"}
+        ],
+        "network-service": [
+          {"if-any": ["over-network"], "value": true},
+          {"otherwise": true, "value": false}
+        ],
+        "user-product": [
+          {"if-any": ["consumer-device"], "value": true},
+          {"otherwise": true, "value": false}
+        ]
+      },
+      "choices": [
+        {"key": "consumer-device",
+         "lines": ["Inside a device that individuals or households buy and use, provided",
+                   "outside your organization"]},
+        {"key": "business-equipment",
+         "lines": ["Inside equipment made only for business use, provided outside your",
+                   "organization"]},
+        {"key": "software-handed-out",
+         "lines": ["As software handed outside your organization, not built into a device",
+                   "(the form it takes is asked later, for each item you provide)"]},
+        {"key": "over-network",
+         "lines": ["To people outside your organization over a network, who use it",
+                   "without receiving a copy"]},
+        {"key": "within-organization",
+         "lines": ["Only within your organization"]},
+        {"key": "none-fits", "alone": true,
+         "item-by-item": ["distribution", "network-service", "user-product"],
+         "lines": ["None of these fits (choose this one alone)"]},
+        {"key": "dont-know", "alone": true,
+         "unknown": ["distribution", "network-service", "user-product"],
+         "lines": ["I don't know (choose this one alone)"]}
+      ]
+    },
+    {
+      "key": "how-used",
+      "title": "How is it used in what you provide?",
+      "question": "How is it used in what you provide? Choose one.",
+      "pick": "one",
+      "choices": [
+        {"key": "shared-library",
+         "sets": {"coupling": "dynamic-link", "partner": "proprietary"},
+         "lines": ["Your own non-public program links it as a shared library"]},
+        {"key": "static-library",
+         "sets": {"coupling": "static-link", "partner": "proprietary"},
+         "lines": ["Your own non-public program links it statically"]},
+        {"key": "source-copied-in",
+         "sets": {"coupling": "source-integration", "partner": "proprietary"},
+         "lines": ["Its source code is copied into your own non-public program"]},
+        {"key": "separate-program",
+         "sets": {"coupling": "process-call", "partner": "proprietary"},
+         "lines": ["Your own non-public program runs it as a separate program"]},
+        {"key": "other-oss-only",
+         "sets": {"partner": "other-oss"},
+         "next": "how-other-oss-uses",
+         "lines": ["Only other open source software uses it; none of your non-public",
+                   "code links it, copies it in, or runs it"]},
+        {"key": "same-place-only",
+         "sets": {"coupling": "mere-aggregation", "partner": "standalone"},
+         "lines": ["It only sits in the same place as your own software (the same disk",
+                   "image, package or server, for example); nothing links it, copies it",
+                   "in, or runs it"]},
+        {"key": "none-fits",
+         "item-by-item": ["coupling", "partner"],
+         "lines": ["None of these fits"]},
+        {"key": "dont-know",
+         "unknown": ["coupling", "partner"],
+         "lines": ["I don't know"]}
+      ]
+    },
+    {
+      "key": "how-other-oss-uses",
+      "title": "How does that other open source software use it?",
+      "question": "How does that other open source software use it? Choose one.",
+      "pick": "one",
+      "after": {"screen": "how-used", "choice": "other-oss-only"},
+      "choices": [
+        {"key": "shared-library", "sets": {"coupling": "dynamic-link"},
+         "lines": ["It links it as a shared library"]},
+        {"key": "static-library", "sets": {"coupling": "static-link"},
+         "lines": ["It links it statically"]},
+        {"key": "source-copied-in", "sets": {"coupling": "source-integration"},
+         "lines": ["Its source code is copied into that software"]},
+        {"key": "separate-program", "sets": {"coupling": "process-call"},
+         "lines": ["It runs it as a separate program"]},
+        {"key": "none-fits",
+         "item-by-item": ["coupling", "partner"],
+         "lines": ["None of these fits"]},
+        {"key": "dont-know",
+         "unknown": ["coupling"],
+         "lines": ["I don't know"]}
+      ]
+    },
+    {
+      "key": "upstream-changed",
+      "title": "Did you change the upstream source of it before building it?",
+      "question": "Did you change the upstream source of it before building it? Choose one.",
+      "pick": "one",
+      "candidate": {
+        "patch": [
+          "The build steps you confirmed apply a patch ({step}), so 1 is the candidate."
+        ],
+        "no-patch": [
+          "The build steps you confirmed apply no patch, so 2 is the candidate if",
+          "the source they start from is the one published upstream."
+        ]
+      },
+      "choices": [
+        {"key": "changed", "sets": {"modified": true},
+         "lines": ["Yes -- files were edited, added, removed or patched"]},
+        {"key": "not-changed", "sets": {"modified": false},
+         "lines": ["No -- it is built from the source as it was published (options passed",
+                   "to the build, such as configure flags, are not changes)"]},
+        {"key": "none-fits",
+         "item-by-item": ["modified"],
+         "lines": ["None of these fits"]},
+        {"key": "dont-know",
+         "unknown": ["modified"],
+         "lines": ["I don't know"]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/conclusion-machine.json",
+  "title": "conclusion-machine",
+  "description": "Output of the script-generated version of the conclusion stage (stage 7 conclusion). Taking aggregation (stage 6 aggregation, aggregation-result) and interpretation (stage 5 interpretation, interpretation-result) as input, it fills the concluded cells (file / unit / package x concluded) by the decision order, and attaches an election proposal to each OR expression. Choosing values and composing expressions are both stage 7's job, a different responsibility from the fact aggregation up to stage 6 aggregation. This is the write-once script-generated version; human confirmation is written to the final version conclusion-result.json, produced by re-running with an override layer on top of this one (two-file split into the script-generated version and the final version). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nEach cell holds a value (or NOASSERTION or null), a status (decided/proposed/pending), a deterministic reason code, references to evidence, and a proposal when it cannot be settled. machine_reason_code is a string, and its conventional values are listed in description. Confidence does not embed magic numeric thresholds; it only carries the scanner's structured properties (matcher, match_coverage, etc.) into evidence.detail. Common definitions (concludedValue, licenseExpression, contentHash) are referenced with $ref by full URL to schemas/v1/common-defs.json. evidenceRef carries scanner_license as an optional field (the facts the scanner publishes about that key: the raw key, the category, two flags, and the reference URL). It is not attached in a run built from a scan result that has no category field. evidenceRef carries state, and each cell evidence_state, as optional fields (what state the evidence is in now: current, missing, conflicting). The values are defined in evidenceState in common-defs; it is a field separate from status, and it does not change with detection confidence or with status. The $id is an identifier, not a download location: nothing fetches it. validate.py retrieves this file from the local schemas/v1 and resolves the $ref to common-defs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generator", "files", "units", "package"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema (per file)."
+    },
+    "generator": {
+      "$ref": "#/$defs/generator",
+      "description": "Record of how this script-generated version was made. A deterministic transform or an LLM proposal. For an LLM, references to the model and the prompt are kept."
+    },
+    "files": {
+      "type": "array",
+      "description": "file x concluded cells. One for each scanned file (file_findings in interpretation-result). Applies the four steps of the decision order (self-declaration -> confident detection -> inheritance -> NOASSERTION). An OR expression is not resolved at the file level and stays as A OR B (election is applied at the unit).",
+      "items": { "$ref": "#/$defs/fileCell" }
+    },
+    "units": {
+      "type": "array",
+      "description": "unit x concluded cells. If the distribution unit has a self-declaration, it is the top-priority candidate; otherwise the file x concluded values of the constituent files are composed into an expression (AND/OR/WITH) using the binary-to-license correspondence table. An OR gets an election proposal.",
+      "items": { "$ref": "#/$defs/unitCell" }
+    },
+    "package": {
+      "$ref": "#/$defs/packageCell",
+      "description": "package x concluded cell. package x declared is the top-priority candidate; otherwise an expression is composed from unit or file."
+    },
+    "resolution_view": {
+      "type": "array",
+      "description": "concluded resolved in the context of (file, distribution unit), for embedding into binaries in report. A file without an OR expression has the same value as file x concluded; only files with an OR expression that go into more than one binary are split per distribution unit. report only reads and embeds this; it makes no judgment on the values. For zlib, the constituent files (upstream/captured) of the distribution unit libz.so.1 are listed.",
+      "items": { "$ref": "#/$defs/resolutionEntry" }
+    },
+    "carried_exceptions": {
+      "type": "array",
+      "description": "References to exceptions raised to the manual-approval gate (derived deterministically from non-decided cells the gate asks about -- a cell with gate_scope outside is not raised,). conflict yields one per detection (candidate expression) that differs from the baseline (the inherited/declared value); a marker/no-evidence file, an OR election unit, and a discrepancy package yield one per cell. decided cells, including confident-detection-over-inheritance, are not raised. Same shape as carried_exceptions of the ledger gate (schemas/v1/manifest.json); the orchestrator copies it as is into the needs-review record (exception_count is this count).",
+      "items": { "$ref": "#/$defs/carriedException" }
+    },
+    "gate_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What stage 7's gate asks about, as the script found it. carried_exceptions holds only cells inside this scope. Optional.",
+      "properties": {
+        "shipping_units": { "type": "integer", "minimum": 0, "description": "How many distribution units interpretation carried. 0 means there is nothing to narrow by, and every file cell is untraced (asked)." },
+        "untraced_units": { "type": "array", "items": { "type": "string" }, "description": "Distribution units with no binary, or with a binary the trace did not follow. Not empty means every file cell is untraced (asked)." },
+        "license_text_sources": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Licence -> the file stage 9 report would take its full text from, for every licence a distribution unit's conclusion can carry after the gate (concluded values, proposals and candidates). Such a file is license-text unless it is built into a unit." }
+      }
+    }
+  },
+  "$defs": {
+    "carriedException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "description": "One raised exception. The cell is authoritative for its substance (candidates, proposal, evidence); this holds only a reference (same shape as gate.carried_exceptions in the ledger manifest.json).",
+      "properties": {
+        "ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "content_hash", "id"],
+          "properties": {
+            "path": { "type": "string", "description": "Relative path of the evidence file." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "id": { "type": "string", "description": "Stable exception id derived from content (stage + location + kind). The human gate's resolutions match it 1:1 by ref_id." }
+          }
+        }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "description": "Provenance of the script-generated version (an LLM is treated as a versioned tool, and where a proposal came from is kept).",
+      "properties": {
+        "kind": {
+          "enum": ["deterministic", "llm"],
+          "description": "deterministic = a deterministic transform by rules (proposals also come from rules) / llm = an LLM produced the proposals."
+        },
+        "tool": { "type": "string", "description": "Name of the transform tool (e.g. conclusion deterministic transform)." },
+        "tool_version": { "type": "string", "description": "Version of the tool (optional)." },
+        "model": { "type": "string", "description": "Model identifier when kind=llm." },
+        "prompt_ref": { "type": "string", "description": "Reference to the prompt when kind=llm (for reproducibility). This version does not write this field." }
+      }
+    },
+    "concludedOrNull": {
+      "description": "Value of a conclusion cell. One of a concrete license expression, the reserved word NOASSERTION, or the reserved word NONE (concludedValue), or null. null is the state \"the script could not even propose a single value\" (typically waiting for an OR election; the value is placed in proposal.value). NOASSERTION is a hold (pending) meaning \"processed but could not be confirmed\". The value states are these three plus null, four in all.",
+      "anyOf": [
+        { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue" },
+        { "type": "null" }
+      ]
+    },
+    "status": {
+      "enum": ["decided", "proposed", "pending"],
+      "description": "decided = the script confirmed it with confidence (a person only approves) / proposed = the script made a proposal (typically an OR election; a person chooses) / pending = could not be settled, NOASSERTION (a person resolves it to an ID or NONE)."
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path", "content_hash"],
+      "description": "Reference to evidence. Holds path, content hash, location and properties, in a form that lets the human gate extract the relevant part of the actual file and verify by content hash that the content is the same as at scan time. The substance (license and copyright values) is restored by looking up file_findings or declarations in interpretation-result by content_hash.",
+      "properties": {
+        "kind": {
+          "enum": ["detection", "declared", "inheritance", "marker"],
+          "description": "detection = detected from the text (stage 5 interpretation file_findings.licenses kind=detection) / declared = self-declaration (stage 5 interpretation declarations) / inheritance = inherited from an enclosing license file or the package declaration / marker = a non-license signal that needs interpretation (stage 5 interpretation kind=marker; a clue toward NOASSERTION)."
+        },
+        "path": { "type": "string", "description": "Relative path of the evidence file (for a person to follow). The matching key is content_hash." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the evidence file. file_findings/declarations are looked up by this value."
+        },
+        "location": { "type": "string", "description": "Location (e.g. line range '5-22'). Which file the lines belong to depends on where the evidence came from. For a detection that resolved a reference and pulled in the text (one that has interpretation's resolved_from), this line range belongs to the referenced file, not the file at path. For example, a detection in a source file can carry the line range of the readme or header that file refers to. When extracting and showing the lines, first check which file they belong to (how to show them at the gate is in the Gate section of the conclusion SKILL.md)." },
+        "expression": {
+          "description": "The license expression this evidence supports or presents (for detection/declared/inheritance). May be null for marker.",
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+            { "type": "null" }
+          ]
+        },
+        "source_kind": { "type": "string", "description": "Kind of declaration for declared/inheritance (license-file, file-tag, manifest, subtree, etc.)." },
+        "detail": { "type": "string", "description": "Additional detail. For detection, carries the scanner's structured signals (e.g. matcher=2-aho match_coverage=100) without turning them into thresholds. For marker, the marker_category (unknown, unresolved-reference, etc.)." },
+        "scanner_license": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The facts the scanner publishes about that key (copied from layer 2 of stage 5 interpretation). Used for presentation of a marker: the human gate reads out the raw key, the category and the reference URL, and for a category that needs attention (Commercial, Proprietary Free, Copyleft) it also says so. Whether it needs attention is not written here (the presentation derives it from the set of categories in license_tier.py). In a run whose scan result has no category field, this block is not attached.",
+          "properties": {
+            "raw": { "type": "string", "description": "The scanner's raw license key (e.g. free-unknown, commercial-license)." },
+            "category": { "type": "string", "description": "The scanner's own license category (e.g. Unstated License, Commercial)." },
+            "is_unknown": { "type": "boolean", "description": "Whether the scanner flags it as \"a key that cannot be identified\"." },
+            "is_generic": { "type": "boolean", "description": "Whether the scanner flags it as \"a broad rule that names only the family\"." },
+            "licensedb_url": { "type": "string", "description": "Description page for that key (a pointer for a person to check)." }
+          }
+        },
+        "state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "The current state of this one piece of evidence. An optional field, so artifacts of runs without this field are still read as they are."
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "from"],
+      "description": "Competing candidates when sources disagree (not resolved; shown side by side at the human gate).",
+      "properties": {
+        "value": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "License value of this candidate."
+        },
+        "from": {
+          "type": "string",
+          "description": "Reason for where this candidate came from (e.g. confident-detection, inherited-from-package-declaration, inherited-from-enclosing-license-file)."
+        },
+        "ref": {
+          "$ref": "#/$defs/evidenceRef",
+          "description": "References to the evidence for this candidate."
+        }
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "why"],
+      "description": "The script's proposal when it cannot be settled. why is not floating free text; it is written by pointing to the candidates or evidence it relies on. The final judgment is a person's (or local-policy's).",
+      "properties": {
+        "value": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "The proposed value."
+        },
+        "why": { "type": "string", "description": "Why that proposal (points to ids or kinds of candidates and evidence)." },
+        "basis": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Identification of the candidates and evidence the proposal relies on (e.g. candidate from=confident-detection)."
+        }
+      }
+    },
+    "fileCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "content_hash", "concluded", "status", "machine_reason_code", "evidence"],
+      "description": "One file x concluded cell. Conventional values of machine_reason_code follow; this version reaches no rank 1 value, since no stage records a self-declaration of a file. Value detection-matches-declaration: the detection matches the inherited declaration = decided. Whatever the nature of the match, if the values are the same there is no disagreement. Value confident-detection: a high-confidence detection = category 2 (match_type is license-text/license-notice, match_coverage=100, no resolved_from) stands alone, and there is no inherited declaration = decided. Value confident-detection-over-inheritance: a category 2 detection disagrees with the inherited declaration, and the detection is taken because rank 2 > rank 3 = decided. The disagreeing inheritance is also kept in evidence, and is presented one by one at the manual-approval gate, at the same granularity as pending. Value inherited-from-enclosing-license-file: no detection; inherits the nearest enclosing license file = decided. Value inherited-from-package-declaration: no detection; inherits the package declaration = decided. Value conflict-cross-source: a detection that does not reach category 2 (reference, clue, pulled-in text, partial match) disagrees with the inheritance = pending; candidates and a proposal are attached. Category 3 is not used to decide the value, but it is not suppressed either. Value declaration-conflict: the nearest scope covering the file holds declarations that disagree, which stage 5 marked conflict, and the file's own text does not decide = pending NOASSERTION. Every detected and declared expression is a candidate, and there is no proposal. Value unresolved-marker: only clue/unknown markers and no confident detection = pending. Value no-evidence: nothing applies at all = pending NOASSERTION.",
+      "properties": {
+        "id": { "type": "string", "description": "Stable exception id derived from content (carried by reference to the manual-approval gate; e.g. conclusion:files[<relpath>]:conflict-cross-source)." },
+        "path": { "type": "string", "description": "Relative path of the file." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of this file. file_findings are looked up by this value. The key for re-applying human judgments across re-runs."
+        },
+        "concluded": { "$ref": "#/$defs/concludedOrNull" },
+        "status": { "$ref": "#/$defs/status" },
+        "machine_reason_code": { "type": "string", "description": "Deterministic reason code for which rank or rule took effect (the conventional values above)." },
+        "evidence": {
+          "type": "array",
+          "description": "References to the evidence for this conclusion (detection/declared/inheritance/marker).",
+          "items": { "$ref": "#/$defs/evidenceRef" }
+        },
+        "candidates": {
+          "type": "array",
+          "description": "Competing candidates (for a disagreement with status=pending).",
+          "items": { "$ref": "#/$defs/candidate" }
+        },
+        "proposal": {
+          "$ref": "#/$defs/proposal",
+          "description": "The script's proposal (when status is other than decided)."
+        },
+        "evidence_state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "Evidence state of this cell. The aggregate of each state in evidence, taking the most severe (conflicting > missing > current). A field separate from status; it can be conflicting even with status=decided (typically machine_reason_code=confident-detection-over-inheritance). Optional field."
+        },
+        "gate_scope": { "enum": ["distribution-unit", "license-text", "untraced", "outside"], "description": "Whether stage 7's gate asks a person about this file. Value distribution-unit = built into a distribution unit (the path is in resolution_view). Value license-text = not built in, but the file stage 9 report takes a licence's full text from (the rule is license_text_source.py, shared by both stages). Value untraced = a distribution unit was not traced, so which files went in is unknown and every file is asked. Value outside = none of these; the gate does not ask, and the final keeps the script's value, NOASSERTION where it had none. Optional; a cell without it is read as one the gate asks about." }
+      }
+    },
+    "unitCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "unit", "concluded", "status", "machine_reason_code", "evidence"],
+      "description": "One unit x concluded cell. Conventional values of machine_reason_code (this version records no self-declaration of a distribution unit, so a unit is always composed from its files): composed-from-files (composed from file x concluded of the constituent files = decided) / or-needs-election (an unresolved OR remains in the composed result = proposed; an election proposal is attached).",
+      "properties": {
+        "id": { "type": "string", "description": "Stable id (e.g. conclusion:units[libz.so.1]:or-needs-election)." },
+        "unit": { "type": "string", "description": "Distribution unit name (matches unit in scope/aggregation; e.g. libz.so.1)." },
+        "concluded": { "$ref": "#/$defs/concludedOrNull" },
+        "status": { "$ref": "#/$defs/status" },
+        "machine_reason_code": { "type": "string" },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceRef" }
+        },
+        "or_expression": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression",
+          "description": "The original OR expression (A OR B) that the election is about. Set when status=proposed resolves an OR."
+        },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/candidate" }
+        },
+        "proposal": {
+          "$ref": "#/$defs/proposal",
+          "description": "Proposal for the election or the composition. For an OR, the recommendation derived in the order compatibility, consistency with the main license, permissiveness, and distribution form is written in why."
+        },
+        "evidence_state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "Evidence state of this cell. The aggregate of the evidence_state of the constituent files' cells, taking the most severe. Optional field."
+        }
+      }
+    },
+    "packageCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "concluded", "status", "machine_reason_code", "evidence"],
+      "description": "One package x concluded cell. Conventional values of machine_reason_code: package-self-declared (settled by package x declared = decided) / package-declared-with-discrepancies (there is a declaration, but licenses found in detections and not in the declaration remain = proposed; the disagreements are presented) / composed-from-units-or-files (no declaration; composed from the lower granularities).",
+      "properties": {
+        "id": { "type": "string", "description": "Stable id (e.g. conclusion:package)." },
+        "concluded": { "$ref": "#/$defs/concludedOrNull" },
+        "status": { "$ref": "#/$defs/status" },
+        "machine_reason_code": { "type": "string" },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceRef" }
+        },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/candidate" }
+        },
+        "proposal": {
+          "$ref": "#/$defs/proposal"
+        },
+        "evidence_state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "Evidence state of this cell. The aggregate of the evidence_state of the cells at the lower granularities, taking the most severe. Optional field."
+        },
+        "gate_scope": { "const": "outside", "description": "Whether stage 7's gate asks a person about the package cell. Always outside: no deliverable reads the whole-tree value (the distribution SBOM is built from the distribution units), so a person is not asked for it and the final keeps the script's value, NOASSERTION where it had none. Optional." }
+      }
+    },
+    "resolutionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "path", "content_hash", "concluded"],
+      "description": "concluded resolved per (file, distribution unit) (for embedding in report). An OR expression is made single by applying that distribution unit's election. NONE only when \"there is truly nothing that applies\" (embedded as \"no license information\").",
+      "properties": {
+        "unit": { "type": "string", "description": "Distribution unit name." },
+        "path": { "type": "string", "description": "Where the run keeps this file (the spelling used for joins inside the run). It is the value copied from stage 5 interpretation's involved_files[].path; for captured, it is the location after moving into the materials partition (materials/build-generated/...). The name written in what the recipient receives is build_path. The same field as in conclusion-result, which is this view with the person's decisions applied." },
+        "build_path": { "type": "string", "description": "Optional. When origin=captured, where the file was during the build. Stage 9 report writes this value into FileName in the embedding input (path is used if it is absent), so a view that dropped it would embed the captured file under the run's own storage name (invariant I10). The same field as in conclusion-result." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the constituent file (report matches on it as the concept key)."
+        },
+        "concluded": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "The single concluded resolved in the context of this distribution unit (OR already elected)."
+        },
+        "origin": {
+          "enum": ["upstream", "build-environment", "captured"],
+          "description": "Origin of the constituent file (from involved_files in interpretation-result)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# operator-wording.yaml -- the file in which you confirm, as wording kept in the
+# records, why a run goes ahead with a model or setting other than the specified one.
+# You edit it at .side/operator-wording.yaml in the run; once you confirm it, it is
+# put in the run at overrides/operator-wording.yaml, which is the copy the records name.
+#
+# This file appears only when a run is about to open under conditions other than the
+# specified ones. When everything is as specified, the start gate (the check made as a
+# run opens) does not open and
+# this file is not made.
+#
+# What we ask of you:
+#   1. A draft is already in place. Change whatever you want to change.
+#   2. You may also save it unchanged. **That, too, becomes wording you confirmed.**
+#      The records then keep each text you left as it was as the run's draft
+#      that you confirmed, and each text you changed as yours.
+#      If a text you left as it was is your own words -- you gave it in the
+#      conversation and the run typed it in, or you said what it is to say --
+#      name it on the my_own_words line below and take away its "# ". The
+#      records then keep it as your own words, typed in by the run. Only you
+#      write that line; the run leaves it as a comment.
+#   3. When you have saved it, reply "confirmed". The text then goes into the run's
+#      records (its ledger) exactly as it is.
+#
+# Notes on writing:
+#   - Do not change the names (the left side, such as `model-off-spec:`). There are
+#     exactly two.
+#   - `model-off-spec` is the reason the model differs from the specified one, and
+#     `effort-off-spec` is the reason the reasoning effort setting differs.
+#     **Keep each one that applies and delete any that does not** (when both are off,
+#     keep both). They are kept apart because both can be off at once, and with one
+#     reason the reader could not tell which departure it is for.
+#   - Write the text under the name after `|-`, indented (`|-` marks "the text starts
+#     here" and keeps a trailing line break out).
+#   - If the format is broken, the tool stops and records nothing (the run does not
+#     start until it is fixed).
+#   - Only this text, as you confirm it, goes into the records. The exchange in the
+#     conversation does not.
+#
+# This text is kept in the run's manifest (`toolchain.operator`), beside the setting it
+# explains; no other output prints it. It is where a later reader of the run's results
+# learns that the run was made under conditions other than the specified ones, so
+# it has to say, in a way that reader can follow, why the run went ahead under them.
+
+schema_version: "1"                # The version of this file's format.
+
+# my_own_words: []                 # Names of texts that are your own words, e.g.
+                                   # [name] or [name.note] for one of two texts.
+
+wordings:                          # name -> text
+
+  # Why the model differs from the specified one. If it does not, delete this entry.
+  model-off-spec: |-
+    <Write why the specified model could not be used, and why you decided to go ahead anyway.
+    Example: the specified model cannot be selected in this workspace, so the run uses another
+    generation of the same family. When reading the results, allow for the effort levels not
+    being calibrated for the specified model.>
+
+  # Why the reasoning effort setting differs from the specified one. If it does not, delete this entry.
+  effort-off-spec: |-
+    <Write why the run could not use the specified setting, and why you decided to go ahead anyway.
+    Example: this run only checks that the tool works on this machine, so it keeps a lower
+    setting than specified. Its conclusions are not to be used for what is provided.>

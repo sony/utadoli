@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/aggregation-result.json",
+  "title": "aggregation-result",
+  "description": "Output of the aggregation stage (stage 6). Gathers interpretation's file-level detections into views aggregated to the distribution unit (unit) and package granularity. Stage 6 sticks to aggregating facts: it does not pick values, does not compose expressions, and does not judge confidence (that belongs to stage 7 conclusion). union works by reference: the license and copyright substance is not copied but restored by looking up interpretation-result's file_findings by content_hash. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nSeven top-level parts (+ schema_version): units (distribution unit × detected) / package (package × detected) / clues (carrier for clues that do not reach the confidence threshold; classified by earlier stages) / declared_vs_detected (record of mismatches between declared and detected) / untraced_upper_bound (conservative upper bound for off/unable) / adapter_gaps (developer-facing clues for detections inside a manifest with no-declaration) / gnu_ambiguity (distribution of only/or-later/+ for bare GNU-family IDs; material for stage 7). The last four parts are containers and can be empty (no match classified as a clue / every unit traced / no-manifest / interpretation in this version does not flag bare GNU IDs). Shared definitions (contentHash, licenseExpression) are $ref'd from schemas/v1/common-defs.json by full URL. The $id is an identifier, not a download location: nothing fetches it. validate.py retrieves this file from the local schemas/v1 and resolves the $ref to common-defs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "units",
+    "package",
+    "clues",
+    "declared_vs_detected",
+    "untraced_upper_bound",
+    "adapter_gaps",
+    "gnu_ambiguity"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version (per file)."
+    },
+    "units": {
+      "type": "array",
+      "description": "detected view per distribution unit (unit × detected). Gathers the detections in the constituent sources of binaries that have a trace (traced/no-build) into a set (union) of normalized SPDX expressions. The binary level is rolled up into the unit (multiple units are listed side by side; for individual binaries see interpretation-result). A unit that is off/unable only goes into untraced_upper_bound, not here.",
+      "items": { "$ref": "#/$defs/unitView" }
+    },
+    "package": {
+      "$ref": "#/$defs/packageView",
+      "description": "detected view of the whole package (package × detected)."
+    },
+    "clues": {
+      "type": "array",
+      "description": "Carrier for clues that do not reach the confidence threshold. Kept in a separate slot, not mixed into the summary set (license_set) (not discarded; later stages can refer to them). Stage 6 does not judge confidence (classification is by the earlier stages' match_type tags, i.e. scan/interpretation; finalizing is stage 7). Empty when no match was classified as a clue.",
+      "items": { "$ref": "#/$defs/clue" }
+    },
+    "declared_vs_detected": {
+      "type": "array",
+      "description": "Record of mismatches between declared and detected. Not resolved; both sides are pointed to by reference and recorded. The basis of comparison is the declared value resolved by inheritance (matched by scope containment). The ordinary layout that inheritance covers (a source without a license notice inheriting a license file higher up) is not a mismatch.",
+      "items": { "$ref": "#/$defs/discrepancy" }
+    },
+    "untraced_upper_bound": {
+      "type": "array",
+      "description": "Conservative upper bound of detections for distribution units without a trace (off/unable). Gives the union of detections across all of materials (upstream + incorporated) as the upper bound and does not narrow it by guessing. Sources assigned to traced units are not subtracted (a source can go into several binaries). Empty when every unit is traced.",
+      "items": { "$ref": "#/$defs/untracedBound" }
+    },
+    "adapter_gaps": {
+      "type": "array",
+      "description": "A developer-facing clue that the dispatcher's adapter may not have caught up with a format. Attached when the location of a detected license is inside a known manifest file and that ecosystem's declaration extraction returned no-declaration. Does not stop the run (the conclusion is reached through the detection path). Not sent externally. Empty when the dispatcher returns no-manifest.",
+      "items": { "$ref": "#/$defs/adapterGap" }
+    },
+    "gnu_ambiguity": {
+      "type": "array",
+      "description": "For bare GNU-family IDs (e.g. GPL-2.0) that interpretation flagged as ambiguous, the package-wide distribution of 'only / or-later / +'. Passed on as material for conclusion's script proposal and for human confirmation. Stage 6 only counts and does not settle them either way. Empty in this version, because interpretation does not flag bare GNU IDs.",
+      "items": { "$ref": "#/$defs/gnuAmbiguity" }
+    }
+  },
+  "$defs": {
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Reference to a file that had detections (path + content hash). The license and copyright substance is not copied; it is restored by looking up interpretation-result's file_findings by content_hash. Later stages restore the license/copyright pairing from the proximity of location in file_findings (stage 6 does not assert it).",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the file (for people to follow). The matching key is content_hash." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of this file. file_findings is looked up by this value."
+        }
+      }
+    },
+    "licenseSet": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Set (union) of normalized SPDX expressions. Deduplication uses the normalized expression string. Expressions are not composed, selected or decomposed (stage 7). Markers (kind=marker) are not mixed in.",
+      "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" }
+    },
+    "unitView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "trace_status", "license_set", "sources"],
+      "properties": {
+        "unit": { "type": "string", "description": "Distribution unit name (matches scope's units; e.g. libz.so.1)." },
+        "trace_status": {
+          "enum": ["traced", "no-build", "off", "unable", "mixed"],
+          "description": "Aggregated trace status of this distribution unit. For a single binary, that binary's trace_status. When the status differs across multiple binaries, mixed (detections from the traced/no-build part go into license_set/sources, and the off/unable part goes into untraced_upper_bound). A unit that is off/unable only is not put in units but in untraced_upper_bound."
+        },
+        "license_set": {
+          "$ref": "#/$defs/licenseSet",
+          "description": "union of the detections in this unit's constituent sources."
+        },
+        "sources": {
+          "type": "array",
+          "description": "References to this unit's constituent sources that had detections (involved_files of traced/no-build binaries). Sources without detections are not included.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        }
+      }
+    },
+    "packageView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license_set", "sources"],
+      "description": "detected view of the whole package. Covers all scanned files and does not apply exclusion rules (equivalent to SPDX PackageLicenseInfoFromFiles). Broader than the union of units (because it includes doc/test etc. that go into no binary).",
+      "properties": {
+        "license_set": {
+          "$ref": "#/$defs/licenseSet",
+          "description": "union of the detections in all scanned files."
+        },
+        "sources": {
+          "type": "array",
+          "description": "References to all files that had detections.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        }
+      }
+    },
+    "clue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raw", "sources"],
+      "description": "A clue that does not reach the confidence threshold (classified by the earlier stages' match_type tags, i.e. scan/interpretation). A container that stage 6 does not judge.",
+      "properties": {
+        "expression": {
+          "description": "Normalized candidate for the clue (null when it cannot be normalized).",
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+            { "type": "null" }
+          ]
+        },
+        "raw": { "type": "string", "description": "The scanner's raw key." },
+        "match_type": { "type": "string", "description": "Partial-match type attached by the earlier stage (e.g. partial, low coverage)." },
+        "sources": {
+          "type": "array",
+          "description": "References to the files where this clue appeared.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        }
+      }
+    },
+    "discrepancy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope_kind", "direction", "expression", "declared_covering", "sources"],
+      "description": "A mismatch between declared and detected (recorded only, not resolved). Later stages derive the kind from presence or absence in the two directions (resolving the meaning of an expression, such as a choice OR, belongs to conclusion).",
+      "properties": {
+        "scope_kind": {
+          "enum": ["package", "unit"],
+          "description": "Granularity at which they were compared."
+        },
+        "scope_target": {
+          "type": "string",
+          "description": "Distribution unit name when scope_kind=unit. Omitted for package."
+        },
+        "direction": {
+          "enum": ["detected-not-declared", "declared-not-detected"],
+          "description": "detected-not-declared = in the detections but not in the declaration (may make obligations heavier; needs attention) / declared-not-detected = in the declaration but not in the detections (an excessive declaration or a circumstance specific to the author; does not arise from inheritance)."
+        },
+        "expression": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression",
+          "description": "The mismatching license expression (the detected side for detected-not-declared, the declared side for declared-not-detected)."
+        },
+        "declared_covering": {
+          "$ref": "#/$defs/licenseSet",
+          "description": "Set of declared expressions that cover that granularity and location by inheritance (context of the mismatch; empty array if no declaration covers it)."
+        },
+        "sources": {
+          "type": "array",
+          "description": "References: for detected-not-declared, the files where the detection appeared; for declared-not-detected, the files grounding the declaration. In both cases the substance is looked up from interpretation-result.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        }
+      }
+    },
+    "untracedBound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "trace_status", "upper_bound"],
+      "description": "Conservative upper bound of detections for a distribution unit without a trace (errs on the side of being broader than reality).",
+      "properties": {
+        "unit": { "type": "string", "description": "Distribution unit name." },
+        "trace_status": {
+          "enum": ["off", "unable"],
+          "description": "Kind of degradation (carried over from trace-result)."
+        },
+        "upper_bound": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["license_set", "sources"],
+          "description": "The upper-bound set and the sources that ground it.",
+          "properties": {
+            "license_set": { "$ref": "#/$defs/licenseSet" },
+            "sources": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/sourceRef" }
+            }
+          }
+        },
+        "note": { "type": "string", "description": "Explanation of the limits of the judgment (passed downstream explicitly)." }
+      }
+    },
+    "adapterGap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest_path", "expression", "sources"],
+      "description": "Adapter-gap signal. Decided by a deterministic predicate (the detection location is a known manifest and the declaration is no-declaration), not by LLM judgment.",
+      "properties": {
+        "manifest_path": { "type": "string", "description": "Path of the known manifest file where the detection appeared." },
+        "ecosystem": { "type": "string", "description": "Ecosystem of that manifest (dispatcher-result's ecosystem)." },
+        "expression": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression",
+          "description": "License expression detected inside the manifest."
+        },
+        "sources": {
+          "type": "array",
+          "description": "References to the manifest file where the detection appeared.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        },
+        "note": { "type": "string", "description": "Note on the gap, for an Adapter gap issue if the person chooses to report it." }
+      }
+    },
+    "gnuAmbiguity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stem", "distribution", "sources"],
+      "description": "Distribution, per stem, of ambiguous bare GNU-family IDs (stage 6 only counts).",
+      "properties": {
+        "stem": { "type": "string", "description": "Stem of the ambiguous GNU-family ID (e.g. GPL-2.0, LGPL-2.1)." },
+        "distribution": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Distribution of interpretations per stem (counts).",
+          "properties": {
+            "only": { "type": "integer", "minimum": 0, "description": "Count settled as 'only'." },
+            "or-later": { "type": "integer", "minimum": 0, "description": "Count settled as 'or-later'." },
+            "plus": { "type": "integer", "minimum": 0, "description": "Count of the explicit + form." }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "description": "References to the files where this stem appeared.",
+          "items": { "$ref": "#/$defs/sourceRef" }
+        }
+      }
+    }
+  }
+}

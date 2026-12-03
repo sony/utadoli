@@ -1,0 +1,11 @@
+jsonschema==4.26.0
+referencing==0.37.0
+PyYAML==6.0.4
+spdx-tools==0.8.5
+# Held below the newest release: 11.14.0 was published on 2026-11-30, and a
+# release is taken in only after it has been public for three days.
+# Lift at the next version update.
+cyclonedx-python-lib[json-validation]<11.14.0
+requests==2.34.2
+packageurl-python==0.17.6
+pip==26.3

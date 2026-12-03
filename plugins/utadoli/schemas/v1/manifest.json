@@ -1,0 +1,568 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/manifest.json",
+  "title": "manifest",
+  "description": "The authoritative record of the run directory. Owned by the orchestrator; holds (1) an index of all files (path + content hash) and (2) the append-only run ledger. How the run directory is named and laid out is in the orchestrator's references/run-and-manifest.md. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThe shared definition (contentHash) is referenced via $ref to schemas/v1/common-defs.json by full URL. The set of stage values is the same 11 values as in stage-result-meta.json; it lives in the local $defs.stageName, not in common-defs (which holds contentHash/grounds/coverage). The manifest is updated by an atomic replacement manifest.json.tmp -> manifest.json, and the ledger never rewrites past entries (write-once). The responsibility of gate.resolutions is \"a correspondence table of dispositions for exceptions\". The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "run", "toolchain", "files", "partitions", "ledger"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Schema version of this file." },
+    "run": {
+      "type": "object",
+      "description": "The target run (package x version x configuration). The coordinate is a human-readable address; identity is carried by hashes.",
+      "required": ["coordinate", "package", "config_label", "config_hash", "created_at"],
+      "additionalProperties": false,
+      "properties": {
+        "coordinate": { "type": "string", "description": "Human-readable coordinate (<provider>/<namespace...>/<name>/<version>/<config-label>)." },
+        "package": {
+          "type": "object",
+          "required": ["name", "version", "purl"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "purl": { "type": "string", "description": "Canonical identifier (Package URL). Not reconstructed programmatically from the coordinate; this field is authoritative." }
+          }
+        },
+        "config_label": { "type": "string", "description": "Label of the build configuration (default: default)." },
+        "config_hash": {
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            { "type": "null" }
+          ],
+          "description": "Content hash of distribution-scope.yaml = the identity of the configuration. null until scope completes."
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "approver": { "type": "string", "description": "Optional. The approver of this run, asked once during the start-up interview. The signed-name format is the same as gate.by: \"Name <email>\". Kept in the manifest so that the person does not have to restate it at every stage, but never used silently: on entering a manual-approval gate, the name to be signed is shown in one line for confirmation (orchestrator references/gates.md \"The approver\")." }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "description": "The toolchain recorded by environment preparation. Used to check the pin against the actual tools.",
+      "required": ["container_digest", "versions"],
+      "additionalProperties": false,
+      "properties": {
+        "container_image": { "type": "string", "description": "Tag of the pinned image (identity is carried by the digest; human-readable, and a clue for reproduction)." },
+        "container_digest": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "platform": {
+          "type": "object",
+          "description": "Optional. The platform this run ran on. The pin fixes things only down to the digest, so it can say the image was the same but not that it ran the same way (on a different kind of host it goes through an emulation layer). Environment preparation records two values from docker and states as a value whether emulation was involved.",
+          "required": ["host", "image", "emulated"],
+          "additionalProperties": false,
+          "properties": {
+            "host": { "$ref": "#/$defs/platformId", "description": "os/arch of the host the container runtime runs on (Server in docker version; null if it cannot be obtained)." },
+            "image": { "$ref": "#/$defs/platformId", "description": "os/arch the image was built for (docker image inspect; null if it cannot be obtained)." },
+            "emulated": {
+              "anyOf": [{ "type": "boolean" }, { "type": "null" }],
+              "description": "true if host and image differ. null if either cannot be obtained (\"unknown\" and \"not emulated\" are different answers, so it is not set to false)."
+            }
+          }
+        },
+        "versions": {
+          "type": "object",
+          "description": "Tool name -> version (ubuntu, gcc, esstra_commit, scancode, python, etc.). A coarse record written by environment preparation. Only versions go here; things that are not versions, such as counts or storage paths, do not (values are always strings. The fetch scripts put non-version data in a separate info block, and manifest.py add-versions copies only the versions block and checks the types). Fine-grained versions, such as that of the license database, are recorded by each stage in its own freshness key inputs (kind=tool-version).",
+          "additionalProperties": { "type": "string" }
+        },
+        "pipeline_provenance": {
+          "type": "object",
+          "description": "Optional. Provenance of the producer (the pipeline's transform scripts). Environment preparation records, once, the content hashes of all scripts and three things a person can follow (the plugin version, one hash bundling the whole set of scripts, and the commit with where it came from). Not included in the freshness key (constant within a run; not reused across runs).",
+          "required": ["scripts"],
+          "additionalProperties": false,
+          "properties": {
+            "plugin_version": {
+              "anyOf": [ { "type": "string" }, { "type": "null" } ],
+              "description": "Optional. The version the plugin declares (version in .claude-plugin/plugin.json). It does not need git, so it can be obtained from a copy too: even a run whose commit is null can say \"which version\". null if it cannot be read."
+            },
+            "commit": {
+              "anyOf": [ { "type": "string" }, { "type": "null" } ],
+              "description": "The commit ID of the plugin repo, if it can be obtained. null when git is absent, it is not a repo, there is no commit yet, the copy has no marker, etc. commit_source says where it was obtained from."
+            },
+            "commit_source": {
+              "anyOf": [ { "enum": ["git", "workspace-marker"] }, { "type": "null" } ],
+              "description": "Optional. Where commit was obtained from (git HEAD, or the marker of a copy in the workspace). null when it could not be obtained; the reason is given by the note from environment preparation (the note is not kept in the record)."
+            },
+            "scripts_hash": {
+              "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+              "description": "Optional. A single value bundling the scripts dictionary (same rule as hash.py's tree hash). The dictionary is a container for comparison; this is the single value a person can hold on to."
+            },
+            "scripts": {
+              "type": "object",
+              "description": "Relative path of a script (from the plugin root) -> content hash.",
+              "additionalProperties": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+            }
+          }
+        },
+        "operator": {
+          "type": "object",
+          "description": "Optional. Who is operating the procedure of this run. versions is the place for \"the versions of the tools that produced values\", so whoever carried out the procedure is written separately here. Written once at the start of a run with manifest.py set-operator; calling it with a value different from the recorded one stops it (the manifest records the conditions the run used, not the conditions in use now).",
+          "required": ["model"],
+          "additionalProperties": false,
+          "properties": {
+            "model": { "type": "string", "description": "Identifier of the model operating the procedure (self-reported; for example claude-opus-5). At the start of a run it is checked by family against the specified value (model: in the orchestrator frontmatter), and the run stops if they differ. Before starting each stage, preconditions also compares this recorded value with the name currently claimed." },
+            "model_off_spec": {
+              "type": "object",
+              "description": "Optional. Present only when the run was put through with a model other than the specified one. Same shape and same meaning as effort_off_spec for the setting: the skill's frontmatter holds the specified value, and the run stops if they differ. Putting it through anyway at the user's own responsibility is still allowed, and then the reason the person stated is kept here. The skill does not recommend it. It is a field separate from the setting's because both can deviate, and with a single reason the reader could not tell which one it is for.",
+              "required": ["specified", "by", "at", "note"],
+              "additionalProperties": false,
+              "properties": {
+                "specified": { "type": "string", "description": "The specified model that the authoritative source defined at the time. Even if the authoritative source changes later, what was specified at the time stays known." },
+                "by": { "type": "string", "description": "The person who stated the reason (signed name; spelled the same as for gate approval)." },
+                "at": { "type": "string", "format": "date-time", "description": "The time it was stated." },
+                "note": { "type": "string", "description": "The reason the person confirmed. The tool fills it in from the file of wording the user confirmed, <run>/overrides/operator-wording.yaml (The orchestrator writes the draft and the person confirms it. The orchestrator does not copy it = no path for copying is created). Whether the sentence is still the run's draft is in wording_ref.kept_as_drafted." },
+                "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+              }
+            },
+            "effort": { "type": "string", "description": "Optional. The setting this run went through with (for example xhigh, max). The runtime exposes it in the environment variable CLAUDE_EFFORT, so it is read and written; only on a runtime that does not expose it is a value asked of a person written. effort_source says which it was." },
+            "effort_source": {
+              "type": "string",
+              "enum": ["observed", "stated"],
+              "description": "Optional. Where effort above came from. observed = a value read from the runtime / stated = a value a person said (on a runtime that does not expose the environment variable). There is no field putting the read value and the person's statement side by side: the ledger keeps the value actually used, and the person's statement is only a substitute when it cannot be read."
+            },
+            "effort_off_spec": {
+              "type": "object",
+              "description": "Optional. Present only when the run was put through with a setting other than the specified one. The skill's frontmatter holds the specified value, and the run stops if it differs, whether higher or lower: the start-up gate is the gate that asks for the specified value, so any other value has not passed through it. Putting it through anyway at the user's own responsibility is still allowed, and then the reason the person stated is kept here. The skill does not recommend it.",
+              "required": ["specified", "by", "at", "note"],
+              "additionalProperties": false,
+              "properties": {
+                "specified": { "type": "string", "description": "The specified value that the authoritative source defined at the time. Even if the authoritative source changes later, what was specified at the time stays known." },
+                "by": { "type": "string", "description": "The person who stated the reason (signed name; spelled the same as for gate approval)." },
+                "at": { "type": "string", "format": "date-time", "description": "The time it was stated." },
+                "note": { "type": "string", "description": "The reason the person confirmed. The tool fills it in from the file of wording the user confirmed, <run>/overrides/operator-wording.yaml (The orchestrator writes the draft and the person confirms it. The orchestrator does not copy it = no path for copying is created). Whether the sentence is still the run's draft is in wording_ref.kept_as_drafted." },
+                "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+              }
+            },
+            "session_boundaries": {
+              "type": "string",
+              "enum": ["per-stage", "manual-gates-only", "none"],
+              "description": "Optional. Where this run cut the context. per-stage = at every stage (default) / manual-gates-only = only right after manual-approval gates / none = never. The orchestrator cannot reliably know how the runtime handles context, so, as with effort, it asks a person and writes the answer. What crossed a boundary (only the handed-over text, or a summary) is not recorded: it depends on the runtime and is not visible from the run. That a summarization happened is itself kept in context_summaries."
+            },
+            "context_summaries": {
+              "type": "array",
+              "description": "Optional. The occasions on which the context was summarized during this run. manifest.py note-context-summary adds one entry only when a person notices and says so: the orchestrator cannot see how the runtime folded the conversation, so, as with session_boundaries, it receives this from a person. Append-only; past items are never rewritten. When measuring whether a run went through to the end in one conversation, not knowing how many summarizations happened weakens what the measurement means, so they are kept as a count. The absence of this field does not mean \"zero times\": it means nobody said so (a reader tolerates its absence).",
+              "items": {
+                "type": "object",
+                "required": ["at"],
+                "additionalProperties": false,
+                "properties": {
+                  "at": { "type": "string", "format": "date-time", "description": "Time the entry was recorded (taken by the tool when the person said it). The time the summarization itself happened cannot be known from the run." },
+                  "stage": {
+                    "anyOf": [ { "$ref": "#/$defs/stageName" }, { "type": "null" } ],
+                    "description": "Optional. The stage the orchestrator was running at the time. null during run preparation (before stage 1 scope) and between stages."
+                  }
+                }
+              }
+            },
+            "runtime": {
+              "enum": ["claude-code", "other"],
+              "description": "Optional. Whether the runtime that carried this run is Claude Code. claude-code if either of the environment variables CLAUDECODE or CLAUDE_EFFORT is set. Only when it is claude-code are model and effort checked against model: and effort: in the orchestrator frontmatter. When it is other, the frontmatter values are for reference only; model is the name claimed and effort is the statement written as is, without checking. preconditions does not start a stage if this recorded value differs from the current value."
+            },
+            "runtime_claudecode_env": {
+              "anyOf": [ { "type": "string" }, { "type": "null" } ],
+              "description": "Optional. The value read as is from the environment variable CLAUDECODE (set to 1 in child processes started by Claude Code). null if it is not passed in. Keeps what the runtime decision was based on next to the decision.",
+              "$comment": "It can be read inside the container because containers/run.sh names CLAUDECODE in the docker arguments; without that naming it always looks null. If CLAUDE_EFFORT can be read too, runtime stays claude-code, so the run does not fall to the side that skips the check."
+            },
+            "runtime_config_dir": {
+              "anyOf": [ { "type": "string" }, { "type": "null" } ],
+              "description": "Optional. The directory named as the location of the operator's configuration (the value read as is from the environment variable CLAUDE_CONFIG_DIR). null if none is named. Like effort, it is a value that is read, not asked of a person: a value retyped by the orchestrator would be a statement, not a reading. Different from run.config_label / run.config_hash (those are about the build configuration).",
+              "$comment": "It can be read inside the container because containers/run.sh names CLAUDE_CONFIG_DIR in the docker arguments; without that naming it always looks null."
+            },
+            "runtime_config_is_default": {
+              "type": "boolean",
+              "description": "Optional. true when no configuration location was named (the runtime used its own default location). The run does not stop on the default, because the default location is the one most people use. \"Default\" means that nothing was named, not a path comparison: inside the container HOME=/tmp, so ~/.claude cannot be resolved."
+            },
+            "runtime_instruction_docs_env": {
+              "anyOf": [ { "type": "string" }, { "type": "null" } ],
+              "description": "Optional. The value read as is from the environment variable CLAUDE_CODE_DISABLE_CLAUDE_MDS. null if not named. This variable tells the runtime \"do not load the instruction documents (the operator's CLAUDE.md and the documents it imports)\", and it is the only one that is not stopped by changing the configuration location. The read value is kept as is because how the runtime interprets that value is not for us to decide.",
+              "$comment": "It can be read inside the container because containers/run.sh names CLAUDE_CODE_DISABLE_CLAUDE_MDS in the docker arguments; without that naming it always looks null."
+            },
+            "runtime_instruction_docs_disabled": {
+              "type": "boolean",
+              "description": "Optional. A decision derived from the value above: true when the instruction documents did not enter this run's session. Derivation: \"the value is present and is none of an empty string, 0, false, no\". The run does not stop even on the default (documents in effect), for the same reason as runtime_config_is_default. Both the decision and the read value are kept because the decision is a guess about another program's behavior. A run where the documents were stopped by other means, such as moving the files aside, stays false in this field (because only the variable is looked at). A run where they were stopped by claudeMdExcludes is also false; that case is held by runtime_claude_md_excludes."
+            },
+            "runtime_claude_md_excludes": {
+              "anyOf": [ { "type": "array", "items": { "type": "string" } }, { "type": "string" }, { "type": "null" } ],
+              "description": "Optional. The claudeMdExcludes value read as is from the settings file (settings.json) in the configuration location. null if absent. What can be said is only what it was configured to exclude when the session was opened; whether they were actually not read is checked by a person with /context. The value is kept as written, with no decision attached (which files are excluded is up to the runtime). A string goes in only when the value received could not be read as JSON.",
+              "$comment": "It is read by containers/run.sh running on the host (which calls effort.py claude-md-excludes), and the value is passed into the container through the environment variable UTADOLI_CLAUDE_MD_EXCLUDES, because the configuration location is not mounted into the tool container. Without going through run.sh it always looks null."
+            }
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "description": "Per-file index. source registers the materials, and stage outputs are registered too.",
+      "items": { "$ref": "#/$defs/fileEntry" }
+    },
+    "partitions": {
+      "type": "object",
+      "description": "Partition tree hashes for checking freshness cheaply (separate from the per-file index). Keys are partition paths (materials/upstream, etc.).",
+      "additionalProperties": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+    },
+    "ledger": {
+      "type": "array",
+      "description": "The append-only run ledger. 1 entry = 1 stage execution. Past entries are never rewritten.",
+      "items": { "$ref": "#/$defs/ledgerEntry" }
+    },
+    "stops": {
+      "type": "array",
+      "description": "Optional, append-only. Each time a check stopped the run, each time a signature left a file not yet deliverable and so kept the run open, and each time either was settled, in the order they happened. Kept apart from the ledger because a ledger entry is one stage execution and needs a gate decision, and a check that stopped a stage before any person saw it has none. Written only by run_stop.py. Absent in runs that never stopped.",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/stopEntry" },
+          { "$ref": "#/$defs/withheldEntry" },
+          { "$ref": "#/$defs/stopResolvedEntry" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "stopEntry": {
+      "type": "object",
+      "description": "One check, or one call, that stopped the run. The values are read from the check's own report, or from the call, not retyped. Exactly one of made_by and skills is present: skills only for a tool-output stop whose check could not say which stage made what it found. A check's stop holds found and report; a call's stop holds call instead (a call that fell over, or refused, leaves no report).",
+      "required": ["event", "n", "at", "after", "check", "check_id", "cause", "tool"],
+      "allOf": [
+        { "oneOf": [
+          { "required": ["made_by"] },
+          { "required": ["skills"], "not": { "required": ["made_by"] }, "properties": { "cause": { "const": "tool-output" } } }
+        ] },
+        { "oneOf": [
+          { "required": ["found", "report"], "not": { "required": ["call"] } },
+          { "required": ["call", "made_by"], "not": { "anyOf": [ { "required": ["found"] }, { "required": ["report"] } ] } }
+        ] }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "stopped" },
+        "n": { "type": "integer", "minimum": 1, "description": "Number of this entry among the run's stops entries, counting from 1." },
+        "at": { "type": "string", "format": "date-time" },
+        "after": { "$ref": "#/$defs/stageName", "description": "The stage whose step ran the check." },
+        "during": { "enum": ["report-plan"], "description": "A check that ran inside a stage rather than at the end of after: the step that ran it, read from the check's report (run_stop.STEPS). report-plan = stage 9 report's plan, checked before the person reads it; after is then assessment, where a run that goes on re-runs from. The stop screen says the fault was found there, not at the end of after. Absent for a check at a stage's end." },
+        "check": { "type": "string", "description": "The check's key in stop_causes.CATALOG (<stage>/<family>/<kind>, or scope/<kind>)." },
+        "check_id": { "type": "string", "description": "The check's or finding's exception id as its report spells it." },
+        "cause": { "enum": ["tool-output", "environment", "human-judgement", "declaration"], "description": "Which side of the run is at fault (stop_causes.py)." },
+        "made_by": { "$ref": "#/$defs/stageName", "description": "The stage whose output the check found wrong: what a run that goes on re-runs from. Absent when the check could not say (see skills)." },
+        "tool": {
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": { "name": { "type": "string" }, "version": { "type": "string" } },
+          "description": "The plugin installed when the run stopped, as plugin.json says it."
+        },
+        "skill": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "For a tool-output cause: the content hash of made_by's skill when the run stopped (combine_inputs_hash.skill_hash). A different hash now = a different version is installed." },
+        "skills": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/stageName" },
+          "additionalProperties": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+          "description": "For a stop with no made_by: the content hash of each stage's skill, up to and including after, when the run stopped. A fixed version is one where any of them differs, and the run re-runs from the earliest that does; until then the screen cannot say which decisions are kept."
+        },
+        "declaration": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "For a declaration cause: distribution-scope.yaml's content hash when the run stopped." },
+        "found": {
+          "type": "object",
+          "required": ["path", "content_hash", "count", "first"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Run-relative path of the file the finding is in, or of the report when the finding names no file." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "count": { "type": "integer", "minimum": 1 },
+            "first": { "type": "string", "description": "The first thing found, as the report names it." }
+          }
+        },
+        "report": {
+          "type": "object",
+          "required": ["path", "content_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string" },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+          },
+          "description": "The report the stop was read from."
+        },
+        "call": {
+          "type": "object",
+          "required": ["tool", "exit", "files"],
+          "additionalProperties": false,
+          "properties": {
+            "tool": { "type": "string", "description": "The script, or containers/run.sh, that was called, by its path inside the plugin." },
+            "exit": { "type": "integer", "description": "The call's exit code (stop_causes.failed_call_key says which endings are stops)." },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["path", "content_hash"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string", "description": "A file's path inside the plugin." },
+                  "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+                }
+              },
+              "description": "The plugin files a fixed version would change, with their content hash when the run stopped: the tool first, and for a record refused by its format check the record's schema. Any of them differing now = a different version is installed (they are in no stage's skill hash)."
+            },
+            "target": {
+              "type": "object",
+              "required": ["path", "content_hash"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string", "description": "Run-relative path of the file the call checked." },
+                "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+              },
+              "description": "The run's file the call checked, when it checked one (validate.py's record)."
+            }
+          },
+          "description": "For a call that stopped the run: what was called, how it ended, and the files a fixed version would change."
+        }
+      }
+    },
+    "withheldEntry": {
+      "type": "object",
+      "description": "One file a signature left not yet deliverable, which keeps the run open for a fixed version. One entry per file and check in the attestation record's not_yet_deliverable, copied from it rather than retyped. Open until a resolved entry names it: the run is signed again over a new result (re-decided) or the person closes it (closed).",
+      "required": ["event", "n", "at", "check", "check_id", "cause", "made_by", "skill", "tool", "file", "attestation"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "withheld" },
+        "n": { "type": "integer", "minimum": 1, "description": "Number of this entry among the run's stops entries, counting from 1." },
+        "at": { "type": "string", "format": "date-time" },
+        "check": { "type": "string", "description": "The check's key in stop_causes.CATALOG." },
+        "check_id": { "type": "string", "description": "The verification check that refused the file, as the attestation record's not_yet_deliverable spells it." },
+        "cause": { "const": "tool-output", "description": "A file outside the signed substance is the tool's output." },
+        "made_by": { "$ref": "#/$defs/stageName", "description": "The stage that made the file: what a fixed version re-runs from." },
+        "skill": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "The content hash of made_by's skill when the signature was given (combine_inputs_hash.skill_hash). A different hash now = a different version is installed." },
+        "tool": {
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": { "name": { "type": "string" }, "version": { "type": "string" } },
+          "description": "The plugin installed when the signature was given, as plugin.json says it."
+        },
+        "file": {
+          "type": "object",
+          "required": ["path", "content_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Run-relative path of the withheld file (under report/, or supplied/ for a self-describing binary)." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+          }
+        },
+        "attestation": {
+          "type": "object",
+          "required": ["path", "content_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string" },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+          },
+          "description": "The attestation record the entry was read from."
+        }
+      }
+    },
+    "stopResolvedEntry": {
+      "type": "object",
+      "description": "A stop, or a withheld file, that was settled. The entry it names stays in the list.",
+      "required": ["event", "n", "at", "stop", "how"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "resolved" },
+        "n": { "type": "integer", "minimum": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "stop": { "type": "integer", "minimum": 1, "description": "The n of the stopped or withheld entry this settles." },
+        "how": { "enum": ["re-run", "re-decided", "closed"], "description": "re-run = the stage was re-run and the check passed; re-decided = the run was signed again (or closed without a signature) over a new verification result, which may withhold files of its own; closed = the person decided not to go on." }
+      }
+    },
+    "platformId": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["os", "arch"],
+          "additionalProperties": false,
+          "properties": {
+            "os": { "type": "string", "description": "Kind of operating system (docker vocabulary; for example linux)." },
+            "arch": { "type": "string", "description": "Kind of CPU (docker vocabulary; for example amd64, arm64. A different vocabulary from the x86_64 that docker info returns, so do not mix them)." }
+          }
+        },
+        { "type": "null" }
+      ],
+      "description": "A pair of os and arch. null when it could not be read (not filled in by guessing)."
+    },
+    "stageName": {
+      "enum": [
+        "scope", "source", "scan", "trace",
+        "interpretation", "aggregation", "conclusion", "assessment",
+        "report", "verification", "dispatcher"
+      ],
+      "description": "Name of a stage (or the dispatcher). Same value set as stage-result-meta.json."
+    },
+    "fileEntry": {
+      "type": "object",
+      "required": ["path", "content_hash", "role"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "role": {
+          "enum": ["material", "stage-output", "orchestrator-output", "hook-output"],
+          "description": "Who placed it: materials, a stage's output, something the orchestrator placed, or something a hook placed (the record of screens shown to a person)."
+        },
+        "origin": {
+          "enum": ["upstream", "build-generated", "build-fetched"],
+          "description": "Optional. For material, its materials partition."
+        },
+        "stage": {
+          "$ref": "#/$defs/stageName",
+          "description": "Optional. For stage-output, which stage produced it. Not written for orchestrator-output or hook-output (the path and the name show which stage it is handed to, or which stage's screen it is)."
+        }
+      }
+    },
+    "ledgerEntry": {
+      "type": "object",
+      "description": "Record of one stage execution: the result metadata (stage-result-meta) with seq and gate added by the orchestrator, and written (.staging) replaced by produced (final names).",
+      "required": ["seq", "stage", "outcome", "completeness", "markers", "inputs_hash", "produced", "exception_count", "gate"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 0, "description": "Sequence number in execution order." },
+        "stage": { "$ref": "#/$defs/stageName" },
+        "outcome": { "enum": ["success", "failure"], "description": "Failure axis. failure is fail-closed." },
+        "completeness": { "enum": ["complete", "partial"], "description": "Degradation axis." },
+        "markers": { "type": "array", "items": { "type": "string" }, "description": "When partial, what is missing. An empty array when complete." },
+        "inputs_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "Freshness key. The combined value of inputs." },
+        "inputs": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/freshnessInputs", "description": "Optional in the schema; I5 of check_run_consistency refuses an entry without it. The input parts before they are combined into inputs_hash (name -> {kind, value}). Always recorded by finalize_and_record; I5 of check_run_consistency verifies combine({name: value})==inputs_hash." },
+        "produced": { "type": "array", "items": { "type": "string" }, "description": "List of final paths after finalize." },
+        "exception_count": { "type": "integer", "minimum": 0, "description": "The number of gate.carried_exceptions. In a write-back entry, the number still unresolved (carried minus the ref.ids already disposed of). The result file is authoritative for the content. Since it is the stage's own claim, I7 of check_run_consistency checks it against the length of carried." },
+        "gate": { "$ref": "#/$defs/gate" },
+        "tool": {
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": { "name": { "type": "string" }, "version": { "type": "string" } },
+          "description": "Optional. The plugin this stage execution ran under, as plugin.json says it. manifest.py append-ledger reads it itself. A run that went on under a fixed version holds two versions, and this says which stage passed under which (the stage's skill hash in inputs says the same by content)."
+        },
+        "prev_entry_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "Optional in the schema; I20 of check_run_consistency refuses an entry without it. The content hash of the entry before this one (canonical JSON: keys sorted, no insignificant whitespace, UTF-8), or the hash of nothing for the first entry. manifest.py append-ledger sets it, so a rewrite of an earlier entry no longer matches what the next one recorded." },
+        "effort_observed": { "type": "string", "description": "Optional. The setting the runtime exposed when this stage ran. The setting persists in the session, so another skill's gate may change it partway through a run. manifest.py append-ledger reads it itself, so it does not depend on the orchestrator's statement. Absent on runtimes that do not expose the environment variable." },
+        "started_at": { "type": "string", "format": "date-time", "description": "Optional. Time this stage's execution started. The orchestrator notes it at the stage entrance and passes it to finalize_and_record.py --started-at. The difference from the previous entry's ended_at is \"between stages\" = the time a person spent thinking plus the effort of switching sessions; the difference between started_at and ended_at is \"within the stage\"." },
+        "ended_at": { "type": "string", "format": "date-time", "description": "Optional in the schema; I11 of check_run_consistency refuses an entry without it. Time this entry was finalized into the ledger. finalize_and_record.py takes it itself, so it does not depend on the orchestrator's statement." }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "description": "This stage's gate. An auto-advance gate advances automatically; a manual-approval gate needs a person's approval. The correspondence between kind and decision is not enforced in v1 (convention only).",
+      "required": ["kind", "decision"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["manual-approval", "auto-advance"],
+          "description": "Kind of gate. manual-approval (manual approval) / auto-advance (automatic processing)."
+        },
+        "decision": {
+          "enum": ["auto-advanced", "carried-forward", "failed-closed", "approved", "needs-review", "blocked", "sent-back"],
+          "description": "Auto-advance side = auto-advanced/carried-forward/failed-closed; manual-approval side = approved/needs-review/blocked/sent-back. sent-back = the person answered with a choice that sends the run back (gate-screens.json, send-back): nothing at this gate is approved, and the run goes again from the stage sent_back_to names. blocked = the person held the gate and the run does not go on (closed without signing)."
+        },
+        "sent_back_to": {
+          "$ref": "#/$defs/stageName",
+          "description": "With decision sent-back only, and then required: the stage the run goes again from -- this gate's own stage or one before it. The send-back stays open until that stage appends a later ledger entry; while it is open, that stage reads stale and every stage after it lists the send-back as a precondition gap (manifest.py), so a run resumed in another session goes again from there instead of reusing what the person sent back."
+        },
+        "by": { "type": "string", "description": "The person who approved at the manual-approval gate (optional). The signed name is written in the same format as in the attestation record (the attestation's signer.name): \"Name <email>\" (no short handles)." },
+        "at": { "type": "string", "format": "date-time", "description": "Date and time of the approval (optional)." },
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["by", "at", "ref"],
+          "description": "Stage 9 report only: the person's approval of the plan, given before the build, beside the approval of what was built (by/at above). The stage stops for a person twice and records both in its one entry; stage 10 verification's precondition needs both.",
+          "properties": {
+            "by": { "type": "string", "description": "Who approved the plan, in the same format as by." },
+            "at": { "type": "string", "format": "date-time", "description": "When the plan was approved." },
+            "ref": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "content_hash"],
+              "description": "The decisions file the approval is recorded in (overrides/report.json).",
+              "properties": {
+                "path": { "type": "string" },
+                "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+              }
+            }
+          }
+        },
+        "carried_exceptions": {
+          "type": "array",
+          "description": "Exceptions from auto-advance stages, carried up by reference. The result file is authoritative for the content.",
+          "items": {
+            "type": "object",
+            "required": ["ref"],
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "type": "object",
+                "required": ["path", "content_hash", "id"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string" },
+                  "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+                  "id": { "type": "string", "description": "Stable exception id derived from content (stage + location + kind)." }
+                }
+              },
+              "note": {
+                "type": "string",
+                "description": "Optional. A one-line cause of the exception. Since dispositions already have resolutions[].note, the carrying side is allowed the same. Without it, the person disposing of the exception at the next manual-approval gate cannot read the cause from the manifest and has to rely on a record outside the run (the explanation log), which breaks the discipline of resuming from the manifest alone (session hygiene in gates.md). The body of the judgment is not written here but in the stage's result file."
+              }
+            }
+          }
+        },
+        "resolutions": {
+          "type": "array",
+          "description": "Correspondence table of human dispositions for carried exceptions. A manual-approval gate disposes of not only what its own stage carried up but also what upstream auto-advance gates carried up since the previous manual-approval gate. So ref_id may be any ref.id that was carried up in some ledger entry and not yet disposed of; it is not limited to needs-review entries of the same stage. The gate's proceedings and the substance of judgments are not written here (the substance is in the stage's result file = for conclusion, each cell's human_decision is authoritative; the ledger holds only the correspondence table). The unresolved list is derived over the whole ledger as the difference \"ref.ids listed in carried_exceptions in any entry\" minus \"ref_ids listed by resolutions in any entry\" (not stored separately). I8 of check_run_consistency rejects a ref_id that was not carried up anywhere.",
+          "items": {
+            "type": "object",
+            "required": ["ref_id", "disposition"],
+            "additionalProperties": false,
+            "properties": {
+              "ref_id": { "type": "string", "description": "Corresponds to ref.id in carried_exceptions. May be something this stage carried up, or something an upstream auto-advance gate carried up since the previous manual-approval gate." },
+              "disposition": { "enum": ["resolved", "accepted", "rejected", "out-of-scope"], "description": "resolved = the cause of the exception was removed and the value confirmed / accepted = proceed with the exception left in place, tolerating it (risk acceptance) / rejected = the disposition is not accepted and the item is sent back. Value out-of-scope = the exception names a cell the gate does not ask about (stage 7's gate_scope outside); its content was not looked at, and this is not a toleration. out-of-scope is written by the tool that builds the gate, never given by a person." },
+              "note": { "type": "string", "description": "A short note (if needed, a pointer to where the substance is). The body of the judgment goes in the result file." }
+            }
+          }
+        },
+        "displayed": {
+          "type": "object",
+          "description": "What this manual-approval gate showed. The text shown on screen and the words the user typed are not kept: screen text is assembled anew each time, so keeping it would change the run's records even for the same input and make them irreproducible, and long prose entering the run would mix internal vocabulary and even the user's asides into the artifacts. Only the order of the items presented and the paths and content hashes of the material shown are kept. This makes it possible to check deterministically that \"a gate approved only what that gate displayed\" (Showing the evidence in gates.md): I9 of check_run_consistency checks that each disposed ref_id is listed here. Not written for auto-advance gates (nothing was shown to a person).",
+          "required": ["items", "evidence"],
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "type": "array",
+              "description": "The order of the items presented. The order is recorded too (what was shown first affects the reader's judgment). Each value is the ref.id in carried_exceptions if a carried exception was presented, or the check id in the stage's result file if it is a confirmation item the stage raised itself.",
+              "items": { "type": "string" }
+            },
+            "evidence": {
+              "type": "array",
+              "description": "Material shown. Recorded as a path relative to the run directory and a content hash (displayed resolved to the full real path). Required at a manual-approval gate; the entrance for appending checks that \"its source can be found within the run\". There are two places where it can be found: listed in this index (files) with the same path and the same content hash, or the same byte sequence remaining in a set-aside version (.history/seq<number>-<final name>). The set-aside version is tried first because, when a stage runs twice, the index and the current bytes legitimately diverge (what the gate records is the bytes it showed at that time; what the index says is what the run holds now). Anything outside the run, and .side/, is refused, so that something that cannot be opened later is not recorded as evidence.",
+              "items": {
+                "type": "object",
+                "required": ["path", "content_hash"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string" },
+                  "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$comment": "An entry of a manual-approval gate always holds what that gate showed (displayed). The tool that appends one entry to the ledger validates the whole ledger against this schema before appending, so a forgotten field is stopped at the appending entrance. Something added afterwards is not \"what was shown at the time\", so the place to fix is the entrance, not the record. Not needed for auto-advance gates either, because nothing was shown to a person (the description of displayed already says so).",
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "manual-approval" } } },
+          "then": { "required": ["displayed"] }
+        },
+        {
+          "$comment": "A send-back names where the run goes again from, and only a send-back does (manifest.py check_send_back also checks the stage is this gate's own or one before it).",
+          "if": { "required": ["decision"], "properties": { "decision": { "const": "sent-back" } } },
+          "then": { "required": ["sent_back_to"] },
+          "else": { "not": { "required": ["sent_back_to"] } }
+        }
+      ]
+    }
+  }
+}

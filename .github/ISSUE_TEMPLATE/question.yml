@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+name: Question
+description: You want to know how to use the tool, or what something in the documentation or a run means.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not paste information about the software you provide; describe the situation in general terms if needed. For how a license applies to what you provide, please ask your legal team; questions here are about the tool and its documentation. See CONTRIBUTING.md.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What you tried or read (optional)
+      description: The documents you read, or the stage and screen you were at.
+  - type: input
+    id: version
+    attributes:
+      label: Version (optional)
+      description: The version in plugins/utadoli/.claude-plugin/plugin.json, or the commit you used.
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed information that is not mine to publish.
+          required: true
+        - label: I agree to follow this project's Code of Conduct (CODE_OF_CONDUCT.md).
+          required: true

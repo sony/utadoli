@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/verdict-record.json",
+  "title": "verdict-record",
+  "description": "The verdict made on entering the final manual-approval gate of verification. A write-once record that is always placed once the gate is opened, whether or not signing happened. When signing happened, the attestation record (attestation-record.json) is placed too, and this record points to it by path and content hash. When signing did not happen, this record holds the check items that were the reason, with their evidence. It also points, likewise by path and content hash, to the result of the consistency check run when the run closes. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCommon definitions (contentHash, grounds) are factored out into schemas/v1/common-defs.json and referenced by $ref with the full URL. The $id is an identifier, not a download location: nothing fetches it. This is a record of a name and a date, not a cryptographic signature with a key (v1). This type exists to stop \"absence is the verdict\", so the state is read three ways: if this file is absent, the final gate was not reached; if it is present with verdict=not-signed, it failed, with the reasons; if it is present with verdict=signed, it is signed.",
+  "type": "object",
+  "required": ["schema_version", "run", "verification", "run_consistency", "screens", "instruction_like", "verdict", "decided_by", "decided_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema of this file."
+    },
+    "run": {
+      "type": "object",
+      "description": "The target run (package x version x configuration).",
+      "required": ["coordinate"],
+      "additionalProperties": false,
+      "properties": {
+        "coordinate": {
+          "type": "string",
+          "description": "Human-readable coordinates and configuration label (e.g. github/example/foo/1.2.3/default)."
+        },
+        "path": {
+          "type": "string",
+          "description": "Recorded relative to the run directory; resolved to the full real path for display."
+        },
+        "config_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Hash of the canonicalized build configuration (matches the manifest)."
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "description": "The verification result that the verdict was made on.",
+      "required": ["result_hash", "gate"],
+      "additionalProperties": false,
+      "properties": {
+        "result_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of verification-result.json. If a re-run changes the result, the verdict is made again."
+        },
+        "gate": {
+          "enum": ["approvable", "approvable-not-yet-deliverable", "needs-review", "blocked"],
+          "description": "The overall gate of verification. Every value is recorded (keeping the fact that signing did not happen is the purpose of this type). An attestation record can be placed only when it is approvable or approvable-not-yet-deliverable, and that type accepts only those two. approvable-not-yet-deliverable means the signed substance can be signed while some files outside it cannot be handed over yet; the attestation record lists them."
+        }
+      }
+    },
+    "run_consistency": {
+      "type": "object",
+      "description": "Pointer to the result of the consistency check run when the run closes (check_run_consistency.py, which checks the run's invariants). The contents are not copied (that report is authoritative). This field lets the recipient tell whether this is a version that passed the check without following its contents, and it is always present, whether or not signing happened.",
+      "required": ["path", "content_hash", "verdict"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory (checks/run-consistency.json)." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the consistency check report."
+        },
+        "verdict": {
+          "enum": ["consistent", "inconsistent"],
+          "description": "Overall verdict of the consistency check (copied as is from the report's overall.verdict). If inconsistent, signing is not possible: if the run's records contradict each other internally, they cannot back a signature. In this case not-signed holds even with zero blocking check items (the rule that \"not signed with zero blocking items\" is not written presumes that the conditions for signing were met)."
+        }
+      }
+    },
+    "screens": {
+      "type": "object",
+      "description": "Pointer to the result of the check on the screens shown to people (check_screens.py). The contents are not copied (that report is authoritative). This field lets the recipient read, without following the contents, \"how many screens this run showed, and how many of them contradicted the run's artifacts\"; it is always present, whether or not signing happened. **This field does not stop signing**: a screen is a past event; where the hooks run (Claude Code with the plugin installed), the exit hook sends a mismatch back on the spot, and only the turns it could not send back remain at closing. There is no way to fix them afterwards, so stopping here would only leave runs that cannot be signed.",
+      "required": ["path", "content_hash", "recorded", "errors", "warnings"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory (checks/screens.json)." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the screen check report."
+        },
+        "recorded": { "type": "integer", "minimum": 0, "description": "Number of screens recorded (copied as is from the report's overall.screens). 0 means this run kept nothing it showed to people, that is, the hook is not working." },
+        "errors": { "type": "integer", "minimum": 0, "description": "Number of errors from the screen check (copied as is from overall.errors)." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "Number of warnings from the screen check (copied as is from overall.warnings)." }
+      }
+    },
+    "instruction_like": {
+      "type": "object",
+      "description": "Pointer to the record of the places in the material that read like an instruction (find_instruction_like.py). The places themselves are not copied (that record is authoritative), and neither is any upstream line: the conclusion gate puts the lines on the person's screen, quoted from the files, and the final gate does not search again or show them again. This field lets the recipient read which search the signature rests on, and how much it found; it is always present, whether or not signing happened. **This field does not stop signing**: the search is there so that the signer knows, and a hit that should change something is sent back at the gate. A record that does not cover the run's indexed files is refused when this record is built.",
+      "required": ["path", "content_hash", "searched_files", "hits"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory (checks/instruction-like-conclusion.json, the record stage 7 conclusion placed)." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the instruction-like record."
+        },
+        "searched_files": { "type": "integer", "minimum": 0, "description": "Number of files searched (copied as is from the record's searched.files)." },
+        "hits": { "type": "integer", "minimum": 0, "description": "Number of places that read like an instruction (the length of the record's hits). 0 means none of the record's patterns matched, not that nothing was planted." }
+      }
+    },
+    "verdict": {
+      "enum": ["signed", "not-signed"],
+      "description": "signed = signing was reached, and attestation-record.json is included. What it vouches for is the signed substance (the concluded license of each distribution unit, the copyright notices, and the attribution file with the license texts that carry them), not every file the recipient receives: when the gate is approvable-not-yet-deliverable, the attestation record lists the files that cannot be handed over yet. not-signed = the final gate was entered but it ended without signing (open_items gives the reason). Either way, the fact that the final gate was entered and who made the verdict stay in this file."
+    },
+    "decided_by": {
+      "type": "object",
+      "description": "The person who made the verdict. A deliberate signature by name; it is not auto-filled from the OS or git user. In a run that went as far as signing, this is usually the same person as the signer.",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The name the person states explicitly. In the form \"Full Name <email>\"." },
+        "role": { "type": "string", "description": "Optional." },
+        "org": { "type": "string", "description": "Optional." },
+        "source": {
+          "enum": ["declared", "local-policy"],
+          "description": "Where the authority to make the verdict comes from. declared = the person's own statement. local-policy = an organisation's policy names who may decide; this version reads no such policy, so it records declared."
+        }
+      }
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Date and time of the verdict."
+    },
+    "open_items": {
+      "type": "array",
+      "description": "The check items that were the reason signing did not happen. Copied from the matching checks in verification-result.json (that file is authoritative; this is a copy in a form that programs can read, for looking back later). One line of reason text is not enough, so the evidence is held as path and content hash: it is needed to investigate why it failed, fix it, and go through the same procedure again. Empty when verdict=signed.",
+      "items": {
+        "type": "object",
+        "required": ["check_id", "status", "summary", "grounds"],
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "description": "checks[].id in verification-result.json (in the form verification:checks[<unit>]:<family>/<kind>; deterministic and stable across re-runs)."
+          },
+          "status": {
+            "enum": ["blocked", "needs-review"],
+            "description": "Status of the item. blocked = a problem that stops providing the software; needs-review = an unresolved item that needs review. Signing is not possible unless both are zero."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One-line summary (copied from the matching check's detail)."
+          },
+          "why": { "type": "string", "description": "Optional. Why it matters (copied from the matching check's why)." },
+          "fix": { "type": "string", "description": "Optional. How to fix it (copied from the matching check's fix). It is the entry point when doing it again." },
+          "grounds": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Evidence for the item. Pointed to by path and content hash, so it can be opened and checked (copied from the matching check's grounds).",
+            "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/grounds" }
+          }
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "description": "Pointer to the attestation record placed in the same run. The contents are not copied (that record is authoritative). Present only when verdict=signed.",
+      "required": ["path", "content_hash"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory (attestation-record.json)." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+      }
+    },
+    "declined_by_person": {
+      "const": true,
+      "description": "The person answered \"close without signing\" on the signing screen while a signature could be built. Present only when verdict=not-signed."
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "A run that was signed points to the attestation record, has no unresolved items, and passed the consistency check.",
+      "if": { "properties": { "verdict": { "const": "signed" } } },
+      "then": {
+        "required": ["attestation"],
+        "not": { "required": ["declined_by_person"] },
+        "properties": {
+          "open_items": { "maxItems": 0 },
+          "run_consistency": { "properties": { "verdict": { "const": "consistent" } } }
+        }
+      }
+    },
+    {
+      "$comment": "A run that ended without signing is valid if it has one or more reasons, if it failed the consistency check, or if the person closed it (they answered \"close without signing\"). If none of these, it is not \"decided not to sign\" but \"entered the gate and no decision has come out yet\", so the verdict record itself is not placed. It does not point to an attestation record (so that the name and the contents do not contradict each other).",
+      "if": { "properties": { "verdict": { "const": "not-signed" } } },
+      "then": {
+        "required": ["open_items"],
+        "not": { "required": ["attestation"] },
+        "anyOf": [
+          { "properties": { "open_items": { "minItems": 1 } } },
+          { "properties": { "run_consistency": { "properties": { "verdict": { "const": "inconsistent" } } } } },
+          { "required": ["declined_by_person"] }
+        ]
+      }
+    }
+  ]
+}

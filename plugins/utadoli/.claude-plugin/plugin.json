@@ -1,0 +1,11 @@
+{
+  "name": "utadoli",
+  "description": "A set of Agent Skills (an orchestrator, ten stage skills and a read-only dispatcher) that takes one OSS package from fetching the source through license review, conclusion and sign-off, following a defined procedure. Produces attribution notices, SPDX/CycloneDX SBOMs, and an attestation record the person signs off, with human gates at the decisive steps (scope, conclusion, assessment, report, verification). Skills under skills/ are auto-discovered. One subagent under agents/, the upstream reader, which only reads, returns verbatim excerpts of the source for a passage whose place neither the run's record nor the person can name, or says what a passage means. Hooks under hooks/ are registered in hooks/hooks.json. One stops a tool call that would read text taken from upstream (the source, the deliverables, the scanner's copied lines) outside the scripts that quote it and the reader. One notes which stage the run is in when the orchestrator hands a stage to its subagent, so each screen is recorded under that stage. One checks each excerpt the reader returns against the source file and records the verdict. One replaces the reader's reply with that verdict before the orchestrator sees it. One puts the checked excerpts on the person's screen in place of a marker. One holds a message from the person that carries upstream lines back into the run. One checks the blocks shown on screen against the run's files and holds the turn if they disagree.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/sony/utadoli",
+  "author": {
+    "name": "Sony Group Corporation"
+  },
+  "keywords": ["oss", "license", "compliance", "clearance", "sbom", "spdx", "cyclonedx", "scancode", "esstra"]
+}

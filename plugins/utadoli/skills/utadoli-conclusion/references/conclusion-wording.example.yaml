@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# conclusion-wording.yaml -- the file in which you confirm, as wording kept in the
+# records, what you decided at the gate of stage 7 conclusion (the stage that confirms
+# the conclusions). You edit it at .side/conclusion-wording.yaml in the run; once you
+# confirm it, it is put in the run at overrides/conclusion-wording.yaml, which is the
+# copy the records name.
+#
+# What we ask of you:
+#   1. A draft is already in place. Change whatever you want to change.
+#   2. You may also save it unchanged. **That, too, becomes wording you confirmed.**
+#      The records then keep each text you left as it was as the run's draft
+#      that you confirmed, and each text you changed as yours.
+#      If a text you left as it was is your own words -- you gave it in the
+#      conversation and the run typed it in, or you said what it is to say --
+#      name it on the my_own_words line below and take away its "# ". The
+#      records then keep it as your own words, typed in by the run. Only you
+#      write that line; the run leaves it as a comment.
+#   3. When you have saved it, reply "confirmed". The text then goes into the records
+#      exactly as it is.
+#
+# Notes on writing:
+#   - Do not change the names (the left side, such as `gnat-exception-ten-files:`).
+#     They tie each text to the judgment it is used for; changing one loses where it goes.
+#   - Write the text under the name after `|-`, indented (`|-` marks "the text starts
+#     here" and keeps a trailing line break out).
+#   - One text can apply to several judgments (ten files concluded for the same reason,
+#     for instance). Even then, it is written once.
+#   - Do not delete a text. Deleting one that still has a place to go stops the tool.
+#   - If the format is broken, the tool stops and records nothing (nothing goes further
+#     until it is fixed).
+#   - Only this text, as you confirm it, goes into the records. The exchange in the
+#     conversation does not.
+
+schema_version: "1"                # The version of this file's format.
+
+# my_own_words: []                 # Names of texts that are your own words, e.g.
+                                   # [name] or [name.note] for one of two texts.
+
+wordings:                          # name -> text
+
+  # Judgment texts (per cell, that is, per file in a unit you provide). Keep what was looked at and how it was decided.
+  gnat-exception-ten-files: |-
+    Reviewed at the conclusion gate as one decision over ten files carrying identical
+    adopted wording; each file's path, content hash and lines were listed individually.
+
+  unresolved-reference-marker: |-
+    Reviewed at the conclusion gate. The unresolved-reference marker points at a licence
+    the file names but does not carry, and the notice in the same file settles it.
+
+  # Note on the gate. What the approver was shown and approved at this gate, kept apart
+  # from the judgments. Say what they did (was shown, opened, approved), not that they
+  # confirmed or checked it.
+  gate-review: |-
+    Conclusion gate for <package> <version>, configuration <configuration>. <What the
+    approver was shown and approved>.

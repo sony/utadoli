@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+scancode-toolkit==32.5.0
+pip==26.3
+# Held below the newest release: pluggy 1.7.0 stops ScanCode 32.5.0 at start-up
+# ("did not find any 'plugincode.location_provider' hooks").
+# Upstream: https://github.com/aboutcode-org/scancode-toolkit/issues/5363
+# Lift when a ScanCode release no longer needs the cap.
+pluggy<1.7.0

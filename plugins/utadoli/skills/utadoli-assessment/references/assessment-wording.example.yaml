@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# assessment-wording.yaml -- the file in which you confirm, as wording kept in the
+# records, what you decided at the gate of stage 8 assessment (the stage that assesses
+# obligations and compatibility).
+# You edit it at .side/assessment-wording.yaml in the run; once you confirm it, it is
+# put in the run at overrides/assessment-wording.yaml, which is the copy the records name.
+#
+# What we ask of you:
+#   1. A draft is already in place. Change whatever you want to change.
+#   2. You may also save it unchanged. **That, too, becomes wording you confirmed.**
+#      The records then keep each text you left as it was as the run's draft
+#      that you confirmed, and each text you changed as yours.
+#      If a text you left as it was is your own words -- you gave it in the
+#      conversation and the run typed it in, or you said what it is to say --
+#      name it on the my_own_words line below and take away its "# ". The
+#      records then keep it as your own words, typed in by the run. Only you
+#      write that line; the run leaves it as a comment.
+#   3. When you have saved it, reply "confirmed". The text then goes into the records
+#      exactly as it is.
+#
+# Notes on writing:
+#   - Do not change the names (the left side, such as `gate-overview:`).
+#     They tie each text to the record it is used in; changing one loses where it goes.
+#   - Write the text under the name after `|-`, indented (`|-` marks "the text starts
+#     here" and keeps a trailing line break out).
+#   - Do not delete a text. Deleting one that still has a place to go stops the tool.
+#   - If the format is broken, the tool stops and records nothing (nothing goes further
+#     until it is fixed).
+#   - At this gate a person answers whether the software may be provided; the tool does
+#     not decide it. The job of this text is to let someone who later receives only the
+#     run read what was looked at before it passed.
+
+schema_version: "1"                # The version of this file's format.
+
+# my_own_words: []                 # Names of texts that are your own words, e.g.
+                                   # [name] or [name.note] for one of two texts.
+
+wordings:                          # name -> text
+
+  # Notes on the gate, in the order they happened. One wording for each thing the person
+  # settled: each thing the gate showed them before they approved, each question asked
+  # with the answer given, and each correction made before confirming. Do not add a
+  # question or a correction onto the wording of what was shown; give it a wording of its
+  # own, numbered (-1, -2, ...).
+  # Say what the approver did -- was shown, asked, approved -- and what the run did, each
+  # by name. Do not write that the approver confirmed, verified or checked a thing: they
+  # read the screens and approved, and the record carries their name.
+  gate-overview: |-
+    Assessment gate for <package> <version>, configuration <configuration>. The approver
+    was shown the shipped set and the usage premise the obligations are derived from,
+    and approved the gate: <what was shown>.
+
+  gate-obligations-shown: |-
+    The approver was shown <number of obligations> obligation(s), as the run resolved
+    them from the pinned obligation database: <the places quoted>.
+
+  gate-question-1: |-
+    Asked <the question>. Shown <the block it was answered from>, the approver was told:
+    <the answer, as the lines of that block say it>.
+
+  gate-correction-1: |-
+    Before confirming, <what had been said> was corrected to <what the data says>, shown
+    from <the block or the file>.
+
+  # What was done with each unit. A judgment such as passing a unit with its compatibility acknowledged goes here.
+  unit-disposition: |-
+    <Which unit was handled how, and what supports that>

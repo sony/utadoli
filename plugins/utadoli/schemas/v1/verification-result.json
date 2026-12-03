@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/verification-result.json",
+  "title": "verification-result",
+  "description": "Output of stage 10 verification. Consists of a flat list of checks and the file's top-level items. People do not read the raw JSON directly; the orchestrator renders the gate for people. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nShared definitions (contentHash, grounds, coverage) are factored out into schemas/v1/common-defs.json and referenced by full-URL $ref. Stage-specific check definitions stay local. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "inputs", "scope_confirmation", "checks", "summary"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "The schema version of this file."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "Content hash of each input, for freshness and tracing.",
+      "additionalProperties": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+      "properties": {
+        "conclusion": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "assessment": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "report_artifacts": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "materials": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "local_policy": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash", "description": "The organization's policy input. This version reads no local-policy and does not write this field." },
+        "tool": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "spdx_id_check": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "self_describing_checks": {
+          "type": "object",
+          "description": "Content hashes of the inspection reports for embedded self-describing binaries (unit name → hash; one per embedded unit).",
+          "additionalProperties": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+        }
+      }
+    },
+    "scope_confirmation": {
+      "type": "object",
+      "description": "The scope to confirm before the contents. Shown at the top of the gate.",
+      "required": ["units", "distribution_form", "distribution", "modified", "network_service"],
+      "additionalProperties": false,
+      "properties": {
+        "units": { "type": "array", "items": { "type": "string" } },
+        "distribution_form": { "enum": ["source", "binary", "source-and-binary"] },
+        "distribution": {
+          "description": "As stage 1 declared it. A string starting with unknown- is a person recording that they do not know (stage 8 weighed it the heavier way); null is an item not declared.",
+          "anyOf": [
+            { "enum": ["external", "internal", "none"] },
+            { "type": "string", "pattern": "^unknown-.+$" },
+            { "type": "null" }
+          ]
+        },
+        "modified": {
+          "description": "As stage 1 declared it, in the same way as distribution: never turned into true or false.",
+          "anyOf": [
+            { "type": "boolean" },
+            { "type": "string", "pattern": "^unknown-.+$" },
+            { "type": "null" }
+          ]
+        },
+        "network_service": {
+          "description": "As stage 1 declared it, in the same way as distribution: never turned into true or false.",
+          "anyOf": [
+            { "type": "boolean" },
+            { "type": "string", "pattern": "^unknown-.+$" },
+            { "type": "null" }
+          ]
+        },
+        "coverage_note": { "type": "string" }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/check" }
+    },
+    "summary": {
+      "type": "object",
+      "description": "Aggregate counts. Does not hold an overall pass rate.",
+      "required": ["gate"],
+      "additionalProperties": false,
+      "properties": {
+        "by_status": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "by_dimension": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "gate": {
+          "enum": ["approvable", "approvable-not-yet-deliverable", "needs-review", "blocked"],
+          "description": "The overall gate. approvable only when blocked=0 and unresolved needs-review=0. approvable-not-yet-deliverable when the only blocked checks found faults in files outside the signed substance (each such check carries not_yet_deliverable) and unresolved needs-review=0: the signed substance can be signed, and the files in the top-level not_yet_deliverable cannot be handed over until a fixed version makes them again. It is its own value rather than approvable with a list beside it, so a reader that does not know the list cannot read the run as all deliverable."
+        }
+      }
+    },
+    "not_yet_deliverable": {
+      "type": "array",
+      "description": "The files outside the signed substance that a blocked check refused, one entry per file and check. Present only when the gate is approvable-not-yet-deliverable or blocked with such a check. The signed substance is the concluded license of each distribution unit, the copyright notices, and the attribution file with the license texts that carry them (report/ATTRIBUTION_NOTICES.txt and report/LICENSES/); every other file under report/, and the self-describing binary under supplied/, is outside it.",
+      "items": {
+        "type": "object",
+        "required": ["path", "content_hash", "check_id"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "description": "Run-relative path of the file (under report/, or supplied/ for a self-describing binary)." },
+          "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+          "check_id": { "type": "string", "description": "checks[].id of the check that refused it." }
+        }
+      }
+    },
+    "left_to_the_provider": {
+      "type": "array",
+      "description": "What the licenses ask of whoever provides the software, which no file in the run shows and this stage therefore does not check. These are the actions whose place (assessment's materialized_in) is constraint or manual. Left out are keep-notices-and-rights, which the unconditional notices check covers, and the four whose deliverable this version does not prepare (provide-source, disclose-on-network-use, provide-installation-information, state-modifications). One entry per unit and action. They do not move the gate and the signature does not cover them; REPORT.md and the signing screen name them. Written even when empty.",
+      "items": {
+        "type": "object",
+        "required": ["unit", "action", "materialized_in", "from_licenses", "obligations"],
+        "additionalProperties": false,
+        "properties": {
+          "unit": { "type": "string" },
+          "action": { "type": "string", "description": "assessment's action vocabulary." },
+          "materialized_in": { "enum": ["constraint", "manual"] },
+          "from_licenses": { "type": "array", "items": { "type": "string" } },
+          "depends_on_choice": { "type": "string" },
+          "obligations": {
+            "type": "array",
+            "description": "The obligations behind the action, copied from assessment's obligations_resolved: the license, MUST or MUST NOT, and the reference into the obligation DB, whose last element is the DB's own wording.",
+            "items": {
+              "type": "object",
+              "required": ["license", "kind", "obligation_ref"],
+              "additionalProperties": false,
+              "properties": {
+                "license": { "type": "string" },
+                "kind": { "enum": ["must", "must-not"] },
+                "obligation_ref": { "type": "string" },
+                "condition": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "carried_notices": {
+      "type": "array",
+      "description": "What assessment left for the signer, carried over by reference without re-deriving it. Rolled into needs-review in the risk dimension. The contents are of two kinds: each unit's notices, and the reasons for units that the distribution go/no-go gate did not pass (an incompatibility goes into the gate's reasons, not into a notice).",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "type": "string", "description": "The notice's kind, or the gate verdict (gate-blocked / gate-needs-decision)." },
+          "unit": { "type": "string", "description": "Which distribution unit it belongs to." },
+          "from": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "description": "One check.",
+      "required": ["id", "dimension", "status", "check_kind"],
+      "additionalProperties": false,
+      "if": { "properties": { "check_kind": { "const": "auto" } } },
+      "then": {
+        "properties": { "status": { "enum": ["satisfied", "blocked", "not-applicable"] } },
+        "description": "A check the tool decides says whether it holds: it never comes out needs-review. needs-review waits on a person, who can settle only a manual check (human_decision), so an automatic check left needs-review would leave the run with neither a signing screen nor a stop screen."
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Deterministic identifier (verification:checks[<unit>]:<family>/<kind>). Does not depend on execution order or randomness; stable across re-runs."
+        },
+        "dimension": {
+          "enum": ["i", "ii", "iii", "iv", "v", "consistency-auto"],
+          "description": "The dimension of the human decision (i accuracy of evidence / ii soundness of reasoning / iii coverage and scope / iv compliance with policy / v risk), or a deterministic cross-check."
+        },
+        "unit": { "type": "string" },
+        "action": { "type": "string" },
+        "kind": { "enum": ["must", "must-not"] },
+        "check_kind": {
+          "enum": ["auto", "manual"],
+          "description": "Whether it can be confirmed by deterministic means alone (auto) or needs a human (manual)."
+        },
+        "status": {
+          "enum": ["satisfied", "blocked", "needs-review", "not-applicable"],
+          "description": "blocked covers both a missing must and a violated must-not; kind tells them apart. needs-review is for a manual check only (see the if/then above)."
+        },
+        "severity": {
+          "enum": ["block", "high", "info"],
+          "description": "Sort order. Prohibitions and strong copyleft go at the top."
+        },
+        "grounds": {
+          "type": "array",
+          "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/grounds" }
+        },
+        "detail": { "type": "string", "description": "A one-line description, always present." },
+        "human_decision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "overlay_source"],
+          "description": "The disposition of a human confirmation (only when a person settled a check_kind: manual needs-review at the final gate. Same approach as conclusion-result's humanDecision: a person's decision laid over the derived result). The substance of the disposition is authoritative here; the ledger's (manifest) resolutions hold only the mapping table.",
+          "properties": {
+            "action": {
+              "enum": ["resolve"],
+              "description": "resolve = a human confirmation was carried out, clearing needs-review and finalizing status."
+            },
+            "overlay_source": {
+              "enum": ["human-gate"],
+              "description": "Source of the disposition. human-gate = a person's confirmation at the final (verification) gate."
+            },
+            "by": { "type": "string", "description": "The person who made the disposition (named; Name <email>)." },
+            "at": { "type": "string", "format": "date-time", "description": "Date and time of the disposition." },
+            "note": { "type": "string", "description": "The substance of the confirmation, as the signer confirmed it. Whether the sentence is still the run's draft is in wording_ref.kept_as_drafted." },
+            "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
+            "answer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "shown"],
+              "description": "Present when the person answered a question whose answers are fixed (the declaration's five values). The note is then the tool's sentence, built from what was shown and the answer, not a sentence the run drafted; this object is its provenance in place of wording_ref.",
+              "properties": {
+                "name": { "enum": ["all-five-describe-the-product"], "description": "The answer chosen." },
+                "shown": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "content_hash"],
+                  "description": "The file whose values were shown and read into the sentence, by run-relative path and content hash.",
+                  "properties": {
+                    "path": { "type": "string" },
+                    "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+                  }
+                }
+              }
+            },
+            "machine_value": {
+              "type": "string",
+              "description": "The status the script produced before the disposition (kept so the difference can be traced)."
+            },
+            "reference": { "type": "string", "description": "Reference to a tracking item (a ticket, etc.) (optional)." }
+          }
+        },
+        "why": { "type": "string", "description": "Why it matters (blocked and needs-review)." },
+        "fix": { "type": "string", "description": "How to fix it (blocked and needs-review)." },
+        "reason": { "type": "string", "description": "Why it does not apply (not-applicable)." },
+        "coverage": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/coverage" },
+        "not_yet_deliverable": {
+          "type": "array",
+          "description": "Only on a blocked check whose every finding is a file a recipient is handed (under report/, or the self-describing binary under supplied/) outside the signed substance: those files, by path and content hash. Such a check does not hold the signature; its files are withheld from the recipient instead. Without this field a blocked check holds the run.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["path", "content_hash"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string" },
+              "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+            }
+          }
+        },
+        "topic": {
+          "type": "string",
+          "description": "Optional. Which issue or expertise it concerns (patents, license compatibility, etc.; not a department name)."
+        },
+        "rerun_from": {
+          "type": "string",
+          "enum": ["scope", "scan", "trace", "interpretation", "aggregation", "conclusion", "assessment", "report"],
+          "description": "For a manual check: the stage the run goes again from when the person signing says the check does not hold. The verification-check screen reads its {stage} from here."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/stage-result-meta.json",
+  "title": "stage-result-meta",
+  "description": "The result metadata that a stage's subagent returns to the orchestrator. Lightweight; the orchestrator always validates it against the schema at the boundary. A ledger entry is this plus seq, timestamps and gate added by the orchestrator. The contract is described in the orchestrator's references/delegation.md. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThe shared definition (contentHash) is referenced via $ref to schemas/v1/common-defs.json by full URL. The stage enum is the 10 stages plus the dispatcher (the dispatcher can also be the side that returns result metadata, because the orchestrator finalizes its output through the same finalize/ledger path). The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "stage", "outcome", "completeness", "markers", "inputs_hash", "written", "exception_count"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version of this file."
+    },
+    "stage": {
+      "enum": [
+        "scope", "source", "scan", "trace",
+        "interpretation", "aggregation", "conclusion", "assessment",
+        "report", "verification", "dispatcher"
+      ],
+      "description": "Which stage (or the dispatcher) returned it."
+    },
+    "outcome": {
+      "enum": ["success", "failure"],
+      "description": "Failure axis. failure is fail-closed (the orchestrator stops the dependents on the safe side)."
+    },
+    "completeness": {
+      "enum": ["complete", "partial"],
+      "description": "Degradation axis. partial means valid but incomplete (markers show what is missing)."
+    },
+    "markers": {
+      "type": "array",
+      "description": "When partial, what is missing (for example scan_status:timeout, or the name of an untraced unit). An empty array when complete.",
+      "items": { "type": "string" }
+    },
+    "inputs_hash": {
+      "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+      "description": "Freshness key. A hash combining the inputs this stage consumed (upstream hashes + tool versions + configuration inputs). How they are combined: combine_inputs_hash.py."
+    },
+    "inputs": {
+      "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/freshnessInputs",
+      "description": "Optional in the schema; the ledger entry made from this meta is refused without it (I5 of check_run_consistency). The input parts before they are combined into inputs_hash (name -> {kind, value}). Written by combine_inputs_hash.py together with inputs_hash. inputs_hash is the combined value of these."
+    },
+    "written": {
+      "type": "array",
+      "description": "The outputs this stage wrote to .staging/. finalize strips the leading .staging/ and renames them to their final names. May be empty on failure.",
+      "items": {
+        "type": "object",
+        "required": ["path", "content_hash", "role"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Staged path (under .staging/)."
+          },
+          "content_hash": {
+            "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash"
+          },
+          "role": {
+            "enum": ["primary", "secondary"],
+            "description": "primary is the stage's main output (exactly one). secondary is an accompanying output (trace's trace-diff, captured, etc.)."
+          }
+        }
+      }
+    },
+    "exception_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Count only. The result file is authoritative for the exceptions themselves; they are carried to the manual-approval gate by reference (path + content_hash + stable id)."
+    }
+  }
+}

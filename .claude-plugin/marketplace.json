@@ -1,0 +1,16 @@
+{
+  "name": "utadoli",
+  "owner": {
+    "name": "Sony Group Corporation"
+  },
+  "description": "Catalog for the OSS license compliance pipeline plugin.",
+  "plugins": [
+    {
+      "name": "utadoli",
+      "source": "./plugins/utadoli",
+      "description": "End-to-end OSS license compliance: scope, source, scan, trace, interpret, aggregate, conclude, assess, report, verify. Outputs SPDX/CycloneDX and attribution notices, with human gates at the decisive steps.",
+      "category": "compliance",
+      "keywords": ["oss", "license", "compliance", "clearance", "sbom", "spdx", "cyclonedx", "scancode", "esstra"]
+    }
+  ]
+}

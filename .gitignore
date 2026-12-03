@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# Execution data: write-once pipeline runs. Never committed.
+.work/
+
+# Local Claude Code settings (they hold the permissions you approved; they differ per person)
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.env
+.envrc
+
+# OS / editor cruft
+.DS_Store
+*.swp
+*.swo
+*.swn
+.*.swp
+*~

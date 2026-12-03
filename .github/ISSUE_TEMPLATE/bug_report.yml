@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+name: Bug report
+description: A stage stopped, produced a wrong value, or behaved differently from the documentation.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not attach proprietary source code or a whole run directory, and remove internal paths, host names, user names, e-mail addresses and tokens. See CONTRIBUTING.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version in plugins/utadoli/.claude-plugin/plugin.json, or the commit you used.
+    validations:
+      required: true
+  - type: input
+    id: stage
+    attributes:
+      label: Stage
+      description: Which stage (for example, 3 scan or 7 conclusion), or "setup" if it happened before the run started.
+    validations:
+      required: true
+  - type: input
+    id: package
+    attributes:
+      label: OSS package
+      description: The public OSS package and version you ran it on, if you can share it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What the tool did. Paste the relevant part of the screen or log as text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If the tool is wrong about a license, which value you expected and where it comes from (the license text, the upstream author's statement, an open dataset).
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Claude Code version, model, permission mode, OS and CPU architecture, container runtime.
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed information that is not mine to publish.
+          required: true
+        - label: I agree to follow this project's Code of Conduct (CODE_OF_CONDUCT.md).
+          required: true

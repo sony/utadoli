@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/trace-records.json",
+  "title": "trace-records",
+  "description": "The boundary record of stage 4 trace: a copy of the raw records embedded by the instrumented build, and the observations from recovery. The execution step that touches the outside (run_traced_build.py) reads them out with esstra show and writes this before deleting the build work area; the deterministic transformation (transform_trace.py) reads this and assembles trace-result.json. The step that touches the outside and the deterministic transformation are kept apart. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThe work area does not remain after stage 4, so for build outputs that do not map to a distribution unit and are not preserved, this is the only copy of the raw records (looking only inside the preserved binaries, the involved files of candidates that are not provided cannot be reassembled). The structure is copied keeping ESSTRA's output as it is, flattened by joining Directory and File (dropping a trailing slash of Directory, which ESSTRA Core writes for the source tree's top as `./`), with only the hash keys lowercased. The build replaces the run's own places in the paths before ESSTRA writes them (file_prefix_map), so the copy carries no absolute path of where the run was made. The form of an involved file that could not be secured can be determined only by looking at the state of the work area right after the build, so it is observed and kept here (transform_trace.py copies it). The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "work_area", "build_outcome", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Version of the schema of this file." },
+    "work_area": {
+      "type": "string",
+      "description": "Path of the build work area, relative to the run directory (it does not remain after stage 4). Whether a recorded path is inside or outside the work area is judged against this, after reading the path back through file_prefix_map."
+    },
+    "build_outcome": {
+      "enum": ["built", "off", "no-build", "unable"],
+      "description": "The build result the script observed. built = the steps passed and records were taken / off = a person turned trace off (the build runs but is not recorded) / no-build = a configuration with no build steps / unable = the steps failed, or a compiler ESSTRA does not instrument made the compiled output. trace_status in trace-result.json copies this, but the judgment of whether the generated files are complete can be overridden by a human decision."
+    },
+    "file_prefix_map": {
+      "type": "array",
+      "description": "Optional. The path replacement rules the build passed to both ESSTRA Core and ESSTRA Link, in the order they are tried (the first matching prefix wins): the source tree's top to `.`, then the work area to `..`. Present when the build was traced. A reader undoes a recorded path by the same rules: `./x` or `.` is under the first `from`, `../x` under the second. Absent = a record made without rules, whose paths are absolute.",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "description": "The replaced place, relative to the run directory (the build saw it at the run directory's absolute path joined with this)." },
+          "to": { "type": "string", "description": "What ESSTRA writes in its place." }
+        }
+      }
+    },
+    "records": {
+      "type": "array",
+      "description": "A copy for each build output whose records could be read out.",
+      "items": { "$ref": "#/$defs/record" }
+    },
+    "installed_hashes": {
+      "type": "array",
+      "description": "Optional. Every regular file the build steps staged under the install root, with its SHA-256, read before the work area is deleted (symlinks are left out: each is an alias of a staged file that has an entry of its own). The deterministic transformation traces an installed file by content when these bytes equal a file of materials/upstream/ (a script or a header installed as it is) or a captured file (a unit file the build wrote itself, such as zlib.pc), which no record of the instrumentation can do. Written whenever the steps ran, as an empty array when they staged nothing. Absent = the steps did not run, read as having traced nothing by content.",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "description": "Path of the staged file, relative to the run directory (inside the work area's install root, so the actual file does not remain after stage 4)." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the staged file." }
+        }
+      }
+    },
+    "captured": {
+      "type": "array",
+      "description": "The SHA-256 of every build-generated file stored under captured/<sha256>/, sorted: the files the recovery stored, and the distribution units' files the build wrote itself (observation_point install-staging). Present whenever the build was traced (build_outcome built), and in any other outcome that stored a file; an empty array means nothing was stored. The deterministic transformation stops when a listed file is not found: without the file it would attribute it to the build environment and show no error.",
+      "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+      "uniqueItems": true
+    }
+  },
+  "if": { "properties": { "build_outcome": { "const": "built" } } },
+  "then": { "required": ["captured"] },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": ["binary", "source_files"],
+      "additionalProperties": false,
+      "properties": {
+        "binary": {
+          "type": "string",
+          "description": "Path, relative to the run directory, of the build output whose records were read out (it is inside the work area, so the actual file does not remain after stage 4)."
+        },
+        "preserved_as": {
+          "type": "string",
+          "description": "Optional. Path relative to the run directory where it was preserved because it maps to a distribution unit (instrumented-binaries/<unit>/<basename>). Absent = not preserved, because it does not map to a distribution unit."
+        },
+        "unit": {
+          "type": "string",
+          "description": "Optional. Name of the distribution unit when preserved_as is present (scope's distribution-units[].name)."
+        },
+        "esstra": {
+          "type": "object",
+          "description": "Optional. A copy of ESSTRA's Headers. When the record format changes, this shows which format was read.",
+          "additionalProperties": false,
+          "properties": {
+            "tool_name": { "type": "string" },
+            "tool_version": { "type": "string" },
+            "data_format_version": { "type": "string" }
+          }
+        },
+        "source_files": {
+          "type": "array",
+          "description": "Files read to make this output (as ESSTRA recorded them). A path under the source tree or the work area is spelled through file_prefix_map (./adler32.c, ../side/side.h); a path no rule matched, such as a system header, is absolute.",
+          "items": {
+            "type": "object",
+            "required": ["path", "sha1"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "Path recorded by ESSTRA (Directory and File joined): replaced by file_prefix_map where a rule matched, absolute otherwise." },
+              "sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The SHA-1 that ESSTRA always records (present regardless of the arguments given)." },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Optional. Present when the build requested checksum=sha256 (it can then be matched on the same basis as the run's canonical hash, which is SHA-256)." }
+            }
+          }
+        },
+        "unsecured": {
+          "type": "array",
+          "description": "Optional. Involved files that are in the records but whose actual file could not be secured by the recovery right after the build. Empty array = recovery was done and nothing was missed. The items are copied to unsecured_involved_files in trace-result.json.",
+          "items": {
+            "type": "object",
+            "required": ["path", "form"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "The path as in ESSTRA's records (the actual file has not been secured, so this is the only identification)." },
+              "form": {
+                "enum": ["vanished-during-build", "content-changed", "outside-work-area"],
+                "description": "The form in which it could not be secured. Judged in this order: outside-work-area if outside the work area / vanished-during-build if inside but gone after the build / content-changed if present but not matching the recorded hash."
+              },
+              "recorded_hash": {
+                "type": "string",
+                "pattern": "^(sha1|sha256):[0-9a-f]{40,64}$",
+                "description": "Optional. The content hash recorded by ESSTRA (with an algorithm prefix). There is no actual file, so it is not mixed with the materials-side sha256."
+              },
+              "note": { "type": "string", "description": "Optional. Supplementary note." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

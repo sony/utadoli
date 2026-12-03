@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/source-fetch.json",
+  "title": "source-fetch",
+  "description": "Facts observed while fetching in stage 2 source. The step that touches the outside world (fetch_source.py) writes it, and the deterministic transform (transform_source.py) reads it to build source-result.json. The step that touches the outside world is kept apart from the deterministic transform, so that the deterministic side can be run again later from these recorded facts. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThis record holds only \"what was done to the outside world and what came back\". It does not hold values that can be computed from files inside the run, such as the hash of the extracted tree (that is the transform's job). Means, Limits and Degradation in verification.details are built by the script from the facts here. Only the Independent anchor is written by a person, because where to look for it is not determined, and it does not go into this record. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "fetches"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Schema version of this file." },
+    "fetches": {
+      "type": "array",
+      "description": "Observations per fetch (one per PURL; 1:1 with downloads[] in source-result.json).",
+      "items": { "$ref": "#/$defs/fetch" }
+    }
+  },
+  "$defs": {
+    "fetch": {
+      "type": "object",
+      "required": ["purl", "fetched_from", "archive", "environment", "allow_list"],
+      "additionalProperties": false,
+      "properties": {
+        "purl": { "type": "string", "description": "Canonical identifier of the fetched item (Package URL)." },
+        "fetched_from": {
+          "type": "object",
+          "description": "Where it was actually fetched from, and the PURL directive that decided that location. Records the result of the precedence decision (not the first directive seen).",
+          "required": ["url", "route"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string", "description": "The URL actually fetched." },
+            "route": {
+              "enum": ["download_url", "vcs_url", "repository_url", "ecosystem-default"],
+              "description": "Which PURL directive decided the fetch location (the more specific directive wins)."
+            }
+          }
+        },
+        "upstream_source": {
+          "type": "object",
+          "description": "Optional. Records the original origin only when a mirror or proxy sat in between. Not written when the direct origin is the upstream itself (writing it would claim the fetch went through a mirror).",
+          "required": ["url"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string" },
+            "note": { "type": "string" }
+          }
+        },
+        "archive": {
+          "type": "object",
+          "description": "The transport archive fetched and kept outside the scan tree, and the hash of the actual file as computed here.",
+          "required": ["path", "content_hash", "size_bytes"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Path relative to the run directory (under downloads/)." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "size_bytes": { "type": "integer", "minimum": 0, "description": "Number of bytes fetched. Used to check against the size shown in the origin's listing." }
+          }
+        },
+        "expected_digest": {
+          "type": "object",
+          "description": "Optional. The expected value the upstream published, and the result of checking against it. Absent = there was nothing to check against (verification.method is then best-effort).",
+          "required": ["value", "source", "matched"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "type": "string", "description": "The expected digest (with the algorithm prefix)." },
+            "source": {
+              "enum": ["purl-checksum", "verification-spec", "distribution"],
+              "description": "Where the expected value came from. purl-checksum = the PURL checksum directive / verification-spec = the run's configuration / distribution = a listing or signature that the distributor publishes separately."
+            },
+            "matched": { "type": "boolean", "description": "Whether it matched the value computed here. false is treated as a fetch failure." }
+          }
+        },
+        "signature": {
+          "type": "object",
+          "description": "Optional. The result when a signature was found and verified. A signature whose key trust has not been established cannot claim signature-verified.",
+          "required": ["verified", "key_trust"],
+          "additionalProperties": false,
+          "properties": {
+            "verified": { "type": "boolean", "description": "Whether verification of the signature itself passed." },
+            "key_trust": {
+              "enum": ["established", "not-established"],
+              "description": "Whether trust in the key has been established within the run. Only a person can claim established."
+            },
+            "note": { "type": "string" }
+          }
+        },
+        "probes": {
+          "type": "array",
+          "description": "Where it went looking for expected values or signatures, and the results. Absent = did not look. Empty = not a single place to look was determined. Limits in verification.details is built from this.",
+          "items": {
+            "type": "object",
+            "required": ["url", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "url": { "type": "string", "description": "The URL it went looking at." },
+              "status": { "type": "integer", "description": "The HTTP status code returned. 0 when nothing could be fetched." },
+              "kind": {
+                "enum": ["signature", "digest", "index"],
+                "description": "Optional. What was being looked for there. signature = a signature / digest = a standalone digest / index = a listing that gathers several together."
+              }
+            }
+          }
+        },
+        "environment": {
+          "type": "object",
+          "description": "A marker of where the fetch took place. Captured within the same call as the fetch (anything inferred afterwards by reading the wrapper is not evidence).",
+          "required": ["container_digest", "hostname", "os_release", "fetch_tool"],
+          "additionalProperties": false,
+          "properties": {
+            "container_digest": { "type": "string", "description": "Digest of the pinned container (the one the orchestrator verified as a whole with preflight.py; the 12 characters that docker images prints are a prefix, so they are not used)." },
+            "hostname": { "type": "string", "description": "Host name of the place where the fetch ran." },
+            "os_release": { "type": "string", "description": "PRETTY_NAME from /etc/os-release." },
+            "fetch_tool": { "type": "string", "description": "The tool and version used for the fetch (for example curl 8.5.0)." }
+          }
+        },
+        "allow_list": {
+          "type": "object",
+          "description": "Whether an allow list of fetch locations (local-policy) existed, and which origin the fetch actually went to. Without one, the PURL's default origin is used; Degradation in verification.details is built from this.",
+          "required": ["present", "origin"],
+          "additionalProperties": false,
+          "properties": {
+            "present": { "type": "boolean", "description": "Whether the run had an allow list." },
+            "origin": { "type": "string", "description": "The origin actually reached (host name)." }
+          }
+        }
+      }
+    }
+  }
+}

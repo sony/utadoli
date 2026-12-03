@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# verification-wording.yaml -- the file in which you confirm, as wording kept in the
+# records, what you decided at the gate and the signature of stage 10 verification
+# (the stage that checks the shipped set against the actions stage 8 assessment listed).
+# You edit it at .side/verification-wording.yaml in the run; once you confirm it, it is
+# put in the run at overrides/verification-wording.yaml, which is the copy the records name.
+#
+# What we ask of you:
+#   1. A draft is already in place. Change whatever you want to change.
+#   2. You may also save it unchanged. **That, too, becomes wording you confirmed.**
+#      The records then keep each text you left as it was as the run's draft
+#      that you confirmed, and each text you changed as yours.
+#      If a text you left as it was is your own words -- you gave it in the
+#      conversation and the run typed it in, or you said what it is to say --
+#      name it on the my_own_words line below and take away its "# ". The
+#      records then keep it as your own words, typed in by the run. Only you
+#      write that line; the run leaves it as a comment.
+#   3. When you have saved it, reply "confirmed". The text then goes into the records
+#      exactly as it is.
+#
+# This file holds two kinds of text:
+#   - Check item text: for each item a person looked at and settled, what was checked.
+#   - Points acknowledged at signing: concerns still open when you sign. They go into
+#     the signature record next to your name. An acknowledged point has a heading
+#     (`item`, one line) and a note (`note`), so write `item` and `note` side by side
+#     under one name.
+#
+# Notes on writing:
+#   - Do not change the names (the left side, such as `keep-rights-libz-so-1:`).
+#     They tie each text to the record it is used in; changing one loses where it goes.
+#   - Write the text after `|-`, indented (`|-` marks "the text starts here" and keeps
+#     a trailing line break out). A one-line heading may also be written on the same line.
+#   - Do not delete a text. Deleting one that still has a place to go stops the tool.
+#   - If the format is broken, the tool stops and records nothing (nothing goes further
+#     until it is fixed).
+#   - When there is no point to acknowledge, the draft has no acknowledged-point name
+#     at all (empty means "no concern left").
+
+schema_version: "1"                # The version of this file's format.
+
+# my_own_words: []                 # Names of texts that are your own words, e.g.
+                                   # [name] or [name.note] for one of two texts.
+
+wordings:                          # name -> text
+
+  # Check item text. One for each item you looked at and settled. It says what you
+  # looked at and what you found there, not that the product complies with anything.
+  # (The answer about the declared values is not written here: the tool records it.)
+  keep-rights-libz-so-1: |-
+    Looked at the copyright lines of <component>'s sources at the final gate: <what you
+    looked at, and what you found>.
+
+  # A point acknowledged at signing. It has a heading and a note.
+  ack-scope-of-this-run:
+    item: <The acknowledged point, in one line>
+    note: |-
+      <Why you sign while acknowledging it, and what supports that>

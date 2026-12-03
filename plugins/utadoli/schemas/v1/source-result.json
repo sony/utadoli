@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/source-result.json",
+  "title": "source-result",
+  "description": "The fetch record of stage 2 source. For each fetched item, it records what was fetched, from where, how it was verified, and where it was placed. The contents of materials/ are separate (this record is the index and the provenance). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCommon definitions (contentHash) are referenced with $ref by full URL to schemas/v1/common-defs.json. location.content_hash (and archive.content_hash of a transport archive kept outside the scan tree) is the hash of the actual item that this pipeline computed locally (the authoritative value that flows to later stages). A checksum declared by the upstream is an expected value used only for the integrity check at fetch time, so it is not kept as structured data; if needed, it is left as text in verification.details together with where it came from. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "downloads"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Version of the schema of this file." },
+    "downloads": {
+      "type": "array",
+      "description": "Record per fetched item (per PURL).",
+      "items": { "$ref": "#/$defs/download" }
+    },
+    "carried_exceptions": {
+      "type": "array",
+      "description": "References to exceptions carried to the manual-approval gate (derived deterministically from this stage's record). The only exception in this stage is a fetch whose verification is weaker than checksum (verification.method is best-effort). A failed fetch or a failed check against the checksum stops the run, so it is not an exception (Auto-advance gate in the stage 2 SKILL.md). The spelling of id is owned by the single builder, the orchestrator's scripts/exception_id.py. Same shape as carried_exceptions of the ledger gate (schemas/v1/manifest.json); the orchestrator copies it as is into the needs-review record (exception_count is this count). Optional.",
+      "items": { "$ref": "#/$defs/carriedException" }
+    }
+  },
+  "$defs": {
+    "carriedException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "description": "One carried exception. This stage's record is authoritative for its substance; this holds only a reference (same shape as gate.carried_exceptions in the ledger manifest.json).",
+      "properties": {
+        "ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "content_hash", "id"],
+          "properties": {
+            "path": { "type": "string", "description": "Relative path of the evidence file." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "id": { "type": "string", "description": "Stable exception id derived from content (stage + location + kind). The human gate's resolutions match it 1:1 by ref_id." }
+          }
+        }
+      }
+    },
+    "download": {
+      "type": "object",
+      "required": ["purl", "fetched_from", "verification", "location"],
+      "additionalProperties": false,
+      "properties": {
+        "purl": { "type": "string", "description": "Canonical identifier of the fetched item (Package URL)." },
+        "fetched_from": {
+          "type": "object",
+          "description": "The direct fetch source.",
+          "required": ["url", "route"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string", "description": "The URL actually fetched." },
+            "route": {
+              "enum": ["download_url", "vcs_url", "repository_url", "ecosystem-default"],
+              "description": "Which PURL directive decided where to fetch from (the more specific directive wins)."
+            }
+          }
+        },
+        "upstream_source": {
+          "type": "object",
+          "description": "Optional. When fetched through a mirror or proxy, records the original fetch source (upstream) separately. Only the leg from the direct fetch source to local is verified.",
+          "required": ["url"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string" },
+            "note": { "type": "string" }
+          }
+        },
+        "verification": {
+          "type": "object",
+          "description": "Result of the integrity check at fetch time.",
+          "required": ["method"],
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "enum": ["signature-verified", "checksum-verified", "best-effort"],
+              "description": "signature-verified = verified by signature / checksum-verified = verified by checksum / best-effort = no material to verify with."
+            },
+            "details": {
+              "type": "string",
+              "description": "The means used and its limits, as they are. If needed, also write here the expected value declared upstream and where it came from."
+            }
+          }
+        },
+        "location": {
+          "type": "object",
+          "description": "Where it was placed in materials, plus the hash of the actual item computed by this pipeline.",
+          "required": ["path", "content_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Path relative to the run directory (under materials/)." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+          }
+        },
+        "archive": {
+          "type": "object",
+          "description": "Optional. Where a fetched transport archive (tarball, etc.) is kept outside the scan tree, plus the hash of the actual item. materials/ holds only the extracted material, and the archive itself is set aside in downloads/ directly under the run (scan walks all of materials/). Absent = not kept, or not the applicable route. Written only for the route that fetches the archive directly, not for apt or a version control system (VCS).",
+          "required": ["path", "content_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Path relative to the run directory (under downloads/)." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+          }
+        }
+      }
+    }
+  }
+}

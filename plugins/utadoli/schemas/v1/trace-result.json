@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/trace-result.json",
+  "title": "trace-result",
+  "description": "Output 1 of stage 4 trace: the record from the build. A normalization of the records from the instrumented build (ESSTRA); for each binary (a distribution unit candidate) it holds the list of files involved in the build and their origins. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCommon definitions (contentHash) are referenced with $ref by full URL to schemas/v1/common-defs.json. trace_status is the overall state; each binary's traced is the degradation per distribution unit (with mixed languages, only part may be traceable). The path in involved_files is relative to the run directory for files under run-dir (upstream/captured), and an absolute path for build-environment system files. A binary that maps to a distribution unit optionally has a reference (preserved_binary) to the binary with records, preserved in the run for stage 9 report embedding. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "trace_status", "binaries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Version of the schema of this file." },
+    "trace_status": {
+      "enum": ["traced", "off", "unable", "no-build"],
+      "description": "State of the whole output. traced = the instrumented build could be run / no-build = a configuration with no build (the source is provided as is; not a degradation) / off = a person turned ESSTRA off in distribution-scope.yaml / unable = the build does not pass, or the compiler is not supported by ESSTRA."
+    },
+    "binaries": {
+      "type": "array",
+      "description": "List of binaries (distribution unit candidates). May be an empty array for no-build or when the whole is off/unable.",
+      "items": { "$ref": "#/$defs/binary" }
+    }
+  },
+  "$defs": {
+    "binary": {
+      "type": "object",
+      "required": ["path", "traced", "involved_files"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the build product (the actual file), relative within the run directory."
+        },
+        "traced": {
+          "type": "boolean",
+          "description": "Whether the files that make up this distribution unit candidate are known: from ESSTRA's records, or (traced_by content-match) because the installed file is byte for byte a file of the upstream material or a captured file. When it could not be traced (untraced), involved_files may be empty. Degradation is per distribution unit."
+        },
+        "traced_by": {
+          "enum": ["instrumentation", "content-match"],
+          "description": "Optional. How this line was traced. content-match = an installed file that carries no record of the instrumentation, whose SHA-256 equals a file of materials/upstream/ (a script or a header installed as it is) or a captured file (a unit file the build wrote itself, such as zlib.pc); path is then the staged file and involved_files holds that one upstream or captured file. instrumentation = ESSTRA's records. Absent = instrumentation (the transformation writes the field only for content-match, so records made before it read the same)."
+        },
+        "involved_files": {
+          "type": "array",
+          "description": "List of files involved in the build.",
+          "items": { "$ref": "#/$defs/involvedFile" }
+        },
+        "unsecured_involved_files": {
+          "type": "array",
+          "description": "Optional. A report that names the involved files that are in ESSTRA's records but whose actual file could not be secured by post-build recovery (the procedure for securing them is in the stage 4 trace instructions, SKILL.md). Empty array = recovery and matching were done and nothing failed to be secured. Field omitted = recovery and matching were not run. The items are carried, as exceptions of the auto-advance gate, to the next manual-approval gate.",
+          "items": { "$ref": "#/$defs/unsecuredInvolvedFile" }
+        },
+        "preserved_binary": {
+          "type": "object",
+          "description": "Optional. A reference to the actual file of the binary with this distribution unit's records (output built with the ESSTRA-instrumented gcc), preserved in the run for stage 9 report embedding (generating a self-describing binary). Set only on binaries that map to a distribution unit (distribution-form is binary or source-and-binary) (stage 4 trace instructions, SKILL.md). An omitted field means a binary that does not map to a distribution unit (not preserved). The preservation procedure is in the stage 4 trace instructions and the embedding procedure in the stage 9 report instructions; both are SKILL.md.",
+          "required": ["path", "content_hash", "unit"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path, relative to the run directory, of the preserved binary with records. It is preserved at instrumented-binaries/<unit>/<basename> directly under run (alongside captured/; symmetric with report's supplied/<unit>/). Stage 9 report embedding reads this actual file."
+            },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "unit": {
+              "type": "string",
+              "description": "Name of the distribution unit that this binary with records maps to. It matches scope's distribution-units[].name and conclusion's resolution_view[].unit (resolved by matching trace-diff's installations[] against distribution-units[].files by basename). It becomes the name of the preservation directory and the key of embedding-input/<unit>.spdx, which stage 9 report reads."
+            }
+          }
+        }
+      }
+    },
+    "involvedFile": {
+      "type": "object",
+      "required": ["path", "content_hash", "origin"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the file. upstream/captured are relative to the run directory; build-environment is an absolute system path in the container. For captured it is **where the file was during the build** (the same value as original_path in the store index captured/<content hash>/metadata.json), not the store address captured/<content hash>/file. The address is named by content, so it always ends in file and the file's name is lost. **This rule applies only within this stage's records**: when stage 4 runs, the file has not yet been placed in the materials partition, so the location during the build is the only location this stage can state. Once it is placed in the partition, the spelling used to refer to it inside the run switches to its location in the partition (stage 5 interpretation's involved_files[].path), and the location during the build is taken over by stage 5's build_path and carried as far as FileName in stage 9 report's embedding input. Because esstra update matches on the trailing name as well as the content hash, with the address spelling only that file's conclusion would silently not be embedded. Invariant I10 checks this right after stage 4."
+        },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "origin": {
+          "enum": ["upstream", "build-environment", "captured"],
+          "description": "Origin. upstream = source distributed by the author / build-environment = a file of a package installed in the build environment / captured = a file that appeared only during the build, preserved in output 3."
+        },
+        "package": {
+          "type": "string",
+          "description": "Optional. When origin is build-environment, which installed package (dpkg) it came from. Shows that the file falls within the clearance scope of that package itself."
+        }
+      }
+    },
+    "unsecuredInvolvedFile": {
+      "type": "object",
+      "required": ["path", "form"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The path as in ESSTRA's records (the naming). The actual file has not been secured, so this is the only identification."
+        },
+        "form": {
+          "enum": ["vanished-during-build", "content-changed", "outside-work-area"],
+          "description": "The form in which it could not be secured. vanished-during-build = gone at the time of recovery / content-changed = still present, but the content does not match ESSTRA's record / outside-work-area = outside the build work area (the three forms listed by the stage 4 trace instructions, SKILL.md)."
+        },
+        "recorded_hash": {
+          "type": "string",
+          "pattern": "^(sha1|sha256):[0-9a-f]{40,64}$",
+          "description": "The content hash recorded by ESSTRA (with an algorithm prefix; ESSTRA's default is sha1). The actual file could not be secured, so the recorded value is kept as is, instead of the common definition contentHash (fixed to sha256)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional. Supplementary note (as far as is known, e.g. at which step it disappeared)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/dispatcher-result.json",
+  "title": "dispatcher-result",
+  "description": "Output of the dispatcher. A list of the declared licenses extracted from manifest files. Read-only secondary evidence; it does not normalize them (into SPDX expressions), which is interpretation's job. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "manifest", "ecosystem", "extraction", "statements"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema (per file)."
+    },
+    "manifest": {
+      "type": ["string", "null"],
+      "description": "Path of the manifest that was read (e.g. debian/copyright). null when there is no manifest (extraction.status=no-manifest)."
+    },
+    "ecosystem": {
+      "enum": ["deb", "rpm", "npm", "cargo", "python", "maven", "go", null],
+      "description": "Ecosystem identifier. null when it cannot be determined or there is no manifest. Only the enum's values are allowed, not arbitrary strings, so that downstream interpretation reads it reliably and spelling variants are avoided."
+    },
+    "extraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "description": "Result state of extracting declarations from the manifest. This is not coverage (it is a different thing from coverage in common-defs). Reported honestly, as the orchestrator SKILL.md's Honest degradation section asks.",
+      "properties": {
+        "status": {
+          "enum": ["extracted", "no-declaration", "extraction-failed", "no-manifest", "unsupported-ecosystem"],
+          "description": "extracted = declarations were extracted / no-declaration = parsed, but the license field was empty / extraction-failed = parsing failed / no-manifest = there is no manifest / unsupported-ecosystem = there is no adapter for it."
+        }
+      }
+    },
+    "statements": {
+      "type": "array",
+      "description": "List of the extracted declaration records (peers, none primary, not merged). Holds only the raw declarations before normalization. An empty array when there is no declaration, such as no-manifest.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["raw", "scope", "location", "content_sha256", "provenance"],
+        "properties": {
+          "raw": {
+            "type": "string",
+            "description": "The raw declaration string extracted (e.g. Expat). Normalization into an SPDX expression is done by interpretation."
+          },
+          "scope": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "description": "The range the declaration applies to. Applying it to actual files (resolving it to a granularity) is done by interpretation's generic rules.",
+            "properties": {
+              "kind": {
+                "enum": ["package", "unit", "subtree", "file"],
+                "description": "package = the whole package / unit = a distribution unit / subtree = a subtree (given as a glob) / file = a single file."
+              },
+              "target": {
+                "type": "string",
+                "description": "The target when kind is unit/subtree/file (a glob or a path). Omitted when kind is package."
+              }
+            }
+          },
+          "location": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "lines"],
+            "description": "Where the declaration came from (its position in this manifest).",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Path of the manifest."
+              },
+              "lines": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 1 },
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[start line, end line]."
+              }
+            }
+          },
+          "content_sha256": {
+            "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+            "description": "Content hash of the evidence file (this manifest). Attached by the dispatcher."
+          },
+          "provenance": {
+            "enum": ["upstream-author", "downstream-packager", "registry-metadata", "unknown"],
+            "description": "Kind of source the declaration came from. registry-metadata is not used in v1 (because it reads the manifest inside the fetched source)."
+          }
+        }
+      }
+    }
+  }
+}

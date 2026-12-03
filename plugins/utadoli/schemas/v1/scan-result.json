@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/scan-result.json",
+  "title": "scan-result",
+  "description": "The output of stage 3 scan. File-level detection facts from a full scan of the finalized set of materials. scan only detects; it does not resolve false or excess detections or map them to distribution units (that is the job of later stages). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCommon definitions (contentHash) are referenced with $ref by full URL to schemas/v1/common-defs.json. The per-file output has three layers (common fields / scanner-specific small block / raw output). raw_output is a container that preserves the scanner's per-file raw JSON whole; this pipeline does not decide the shape of its contents, so additionalProperties is not restricted (true). license is the raw ID string and includes pseudo IDs, so it is not an enum (normalization happens in interpretation). scancodeBlock has the match nature (the rule nature flags, from_file, rule_relevance, matched_length) and scannedFile has percentage_of_license_text, as optional fields. scancodeBlock likewise has license_expression_spdx (ScanCode's own SPDX form per match) as an optional field. scancodeBlock has the scanner's four license-category fields (category, is_unknown, is_generic, licensedb_url) as optional fields. For scan results without the three fields, stage 5 interpretation falls back to a fixed set of known scanner keys. The top-level skipped_files (the files the scanner leaves out by name, so the record still accounts for every file in materials/) is optional too. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "scanned_files"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Version of the schema of this file." },
+    "scanned_files": {
+      "type": "array",
+      "description": "Per-file detection records. A full scan (exclusions are not applied).",
+      "items": { "$ref": "#/$defs/scannedFile" }
+    },
+    "skipped_files": {
+      "type": "array",
+      "description": "Files in materials/ the scanner left out of its output on purpose: a path with a segment among the version-control names the pinned scanner always skips (.git, .gitignore, CVS and their fellows). Kept so the record still accounts for every file in materials/. Any other file the scanner wrote no record for stops stage 3 instead. Absent when the scanner skipped nothing.",
+      "items": { "$ref": "#/$defs/skippedFile" }
+    }
+  },
+  "$defs": {
+    "skippedFile": {
+      "type": "object",
+      "required": ["path", "content_hash", "skipped_for"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory, spelled as in scanned_files." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "skipped_for": { "type": "string", "description": "The segment of the path the scanner skips the file for, as spelled in the path (for example .gitignore, or CVS for a file under a CVS directory)." }
+      }
+    },
+    "scannedFile": {
+      "type": "object",
+      "required": ["path", "content_hash", "scan_status", "licenses", "copyrights"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "description": "Path relative to the run directory." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "scan_status": {
+          "enum": ["scanned", "parse-error", "timeout", "decode-failed", "scanner-crashed"],
+          "description": "Scan state. Anything other than scanned is excluded from the claim of full coverage (symmetric with trace_status)."
+        },
+        "percentage_of_license_text": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of license text in the whole file (ScanCode's per-file value; optional). In judging the match nature it is only an auxiliary signal: this value alone cannot tell a genuine short permission text (e.g. an RFC distribution permission at 1.82%, a public-domain notice at 0.57%) from a one-line reference (0.42%) (the main signal is the rule nature flags)."
+        },
+        "licenses": {
+          "type": "array",
+          "description": "Detected license candidates (may be an empty array).",
+          "items": { "$ref": "#/$defs/licenseDetection" }
+        },
+        "copyrights": {
+          "type": "array",
+          "description": "Detected copyright candidates (may be an empty array). Output alongside the licenses; the pairing is not asserted (later stages reconstruct it from line proximity).",
+          "items": { "$ref": "#/$defs/copyrightDetection" }
+        },
+        "raw_output": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Layer 3: preserves the scanner's per-file raw JSON whole (optional). The scanner decides the shape of its contents, so it is not restricted. The common fields and the small block are copies extracted from here for lookup."
+        }
+      }
+    },
+    "licenseDetection": {
+      "type": "object",
+      "description": "One license detection. Layer 1 (common fields) + layer 2 (scanner-specific small block).",
+      "required": ["license", "scanner", "location"],
+      "additionalProperties": false,
+      "properties": {
+        "license": {
+          "type": "string",
+          "description": "The raw detected ID string. Not necessarily current SPDX; deprecated IDs, LicenseRef-, and pseudo IDs (unknown, etc.) are carried as is. Normalization happens in interpretation."
+        },
+        "scanner": { "type": "string", "description": "Which scanner (scancode in v1)." },
+        "location": { "$ref": "#/$defs/location" },
+        "scancode": { "$ref": "#/$defs/scancodeBlock" }
+      }
+    },
+    "copyrightDetection": {
+      "type": "object",
+      "description": "One copyright detection.",
+      "required": ["statement", "scanner", "location"],
+      "additionalProperties": false,
+      "properties": {
+        "statement": { "type": "string", "description": "Text body of the copyright notice." },
+        "holder": { "type": "string", "description": "Copyright holder as the scanner reports it (ScanCode's holders, attached only on an exact line-range match; optional, absent when the scanner gives none)." },
+        "scanner": { "type": "string", "description": "Which scanner." },
+        "location": { "$ref": "#/$defs/location" }
+      }
+    },
+    "location": {
+      "type": "object",
+      "description": "Line range within the file. Which file it is can be known from scannedFile.path, so it is not held here. Line numbers start at 1 (as ScanCode outputs them; this matches the contract of minimum:1 on the interpretation-result side).",
+      "required": ["start_line", "end_line"],
+      "additionalProperties": false,
+      "properties": {
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "scancodeBlock": {
+      "type": "object",
+      "description": "Layer 2: a small block holding only the ScanCode-specific values that later stages use as keys for their judgments (all fields optional). Not a copy of the raw output. The match nature (the rule nature flags, from_file, etc.): interpretation normalizes it into match_type, and it is an input to conclusion's confidence judgment (rank 2). license_expression_spdx (ScanCode's own SPDX form per match): it is the first source for interpretation's SPDX normalization. Value vocabularies stay as ScanCode's (nothing is invented).",
+      "additionalProperties": false,
+      "properties": {
+        "score": { "type": "number", "minimum": 0, "maximum": 100 },
+        "match_coverage": { "type": "number", "minimum": 0, "maximum": 100, "description": "Share of the whole rule that matched. 100 is the structural condition 'the whole rule matched' (an exact match), which the confidence judgment requires (this is not the tuning of a numeric threshold)." },
+        "rule": { "type": "string" },
+        "matcher": { "type": "string" },
+        "license_expression_spdx": { "type": "string", "description": "The SPDX-notation expression that ScanCode itself outputs for this match (e.g. Zlib if layer 1's license is zlib; LicenseRef-scancode-info-zip-2009-01 if it is info-zip-2009-01). Paired with layer 1's license (ScanCode key notation). interpretation uses this direct value first when normalizing to SPDX, and fills it in from raw_output only when it is absent." },
+        "from_file": { "type": "string", "description": "Which file's content this match came from (ScanCode's reference resolution). When it differs from the scanned file itself, it is a detection where the scanner followed a 'see elsewhere' reference and brought in the text of the referenced file: the scanned file itself does not contain that text (an apparent full text). The line numbers in location are also those of the referenced file." },
+        "rule_relevance": { "type": "number", "minimum": 0, "maximum": 100, "description": "Relevance of the rule (from ScanCode's rule data)." },
+        "matched_length": { "type": "integer", "minimum": 0, "description": "Number of matched tokens. An auxiliary signal that shows the difference in size between a full text (tens to hundreds) and a one-line reference (a few tokens)." },
+        "is_license_text": { "type": "boolean", "description": "Rule nature flag: full license text (a human-assigned label in ScanCode's rule data; the same applies below)." },
+        "is_license_notice": { "type": "boolean", "description": "Rule nature flag: license notice (such as a boilerplate notice in a header)." },
+        "is_license_reference": { "type": "boolean", "description": "Rule nature flag: a reference to somewhere else (such as a line naming the header that holds the details)." },
+        "is_license_tag": { "type": "boolean", "description": "Rule nature flag: a structured tag (SPDX-License-Identifier, etc.)." },
+        "is_license_intro": { "type": "boolean", "description": "Rule nature flag: a preamble to the license text." },
+        "is_license_clue": { "type": "boolean", "description": "Rule nature flag: a clue that does not reach confidence." },
+        "category": { "type": "string", "description": "The scanner's own license category (the category in ScanCode LicenseDB; e.g. Permissive, Copyleft, Commercial, Unstated License). The value that the scan option --license-references outputs for each license that appears in the detections is looked up by key and copied as is. Stage 5 interpretation uses it to give markers their meaning, and it also appears in what the human gate shows. Not set when the match expression is compound (AND/OR/WITH)." },
+        "is_unknown": { "type": "boolean", "description": "Whether the scanner flags \"this key is something that cannot be identified\" (ScanCode's is_unknown). If true, the marker is unresolved-reference when the match nature is a reference, and unknown otherwise." },
+        "is_generic": { "type": "boolean", "description": "Whether the scanner flags it as \"a broad rule that names only the family\" (ScanCode's is_generic). When true, the meaning depends on category (Commercial/Proprietary Free/Copyleft become a marker with a needs-attention clue; Unstated License and CLA become not-a-license; Permissive and Public Domain stay as detected)." },
+        "licensedb_url": { "type": "string", "description": "The description page for that key (ScanCode LicenseDB). Shown at the human gate as a pointer for checking \"what this flag is\"." },
+        "referenced_filenames": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "The file names the matched rule points the reader to (ScanCode's license_rule_references, per rule), carried only when the rule names any. The scanner uses them to bring a named file's text in, which is why a match can hold another file's lines (from_file). Shown at the human gate so a person can see why that other file came in." }
+      }
+    }
+  }
+}

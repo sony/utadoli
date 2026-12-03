@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/distribution-scope.json",
+  "title": "distribution-scope",
+  "description": "Output of stage 1 scope. The declaration of \"what this package is treated as, how it is used, and what is provided\". The script proposes candidates, and a person checks and confirms them (two steps: proposal and confirmation). A person reads and writes the instance as YAML (distribution-scope.yaml). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nUnlike the other outputs of the first half of the pipeline, the instance is YAML, so validation works through the YAML loading in validate.py. This is an input declaration and has no contentHash/grounds/coverage, so it does not reference common-defs. Each usage item is a normal value (an enum or a boolean) or a string starting with unknown- (a record that a person thought about it and declared it unknown. This is different from NOASSERTION, the hold marker the script attaches; NOASSERTION is not brought into scope). distribution-form is not usage, so it has no unknown. Only trace reads build.steps and build.env, and build.platform is checked by this schema alone; excludes is read by the declared-versus-built check against the install tree. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "required": ["schema_version", "package", "build", "usage", "distribution-units"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "description": "Version of the schema of this file." },
+    "package": {
+      "type": "object",
+      "description": "The fact layer (uniform across the package). The identity of the target of the analysis.",
+      "required": ["name", "version", "purl"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Name of the package." },
+        "version": { "type": "string", "description": "Version." },
+        "purl": { "type": "string", "pattern": "[?&]download_url=[^&]+", "not": { "pattern": "[?&]download_url=[^&]*\\.[zZ][iI][pP](&|$)" }, "description": "Canonical identifier (Package URL). It carries a download_url qualifier naming the tar archive of the source: stage 2 source fetches only through that qualifier, and a purl without one stops it. A download_url ending in .zip is refused, because stage 2 source extracts tar archives only. If there is no ecosystem, the source archive itself is treated as the package (e.g. pkg:generic/zlib@1.3?download_url=https://zlib.net/fossils/zlib-1.3.tar.gz)." }
+      }
+    },
+    "build": {
+      "type": "object",
+      "description": "Executable build steps, and the platform they build for. Only trace reads the steps and env, and the script does not interpret the meaning of type. One run is one build configuration (a different configuration is a different run).",
+      "required": ["type"],
+      "dependentRequired": { "steps": ["platform"] },
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "description": "Human-facing label for the kind (autotools, cmake, meson, none, etc.; free string). The script does not interpret its meaning." },
+        "platform": {
+          "enum": ["linux/amd64"],
+          "description": "The operating system and CPU the built files run on in what is provided, in the os/architecture form container images use. Required when steps are given. Only linux/amd64 is taken, because the tool image builds for linux/amd64 only. Some packages build different sources for another CPU (a directory of code written for that CPU alone), so a build for linux/amd64 would not describe what is provided on that CPU. Stage 9 report writes it into the recipients' guide and REPORT.md, so a recipient can tell which CPU they describe."
+        },
+        "steps": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of commands to run (in order from the top). Include the install steps too: stage 4 trace passes the environment variable INSTALL_ROOT, so put a step such as `make install DESTDIR=$INSTALL_ROOT` last. Stage 4 trace decides the distribution unit candidates from the names of the files placed there, so it stops if nothing is placed (the stage 1 SKILL.md). May be omitted in a no-build configuration (trace outputs no-build)."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Environment variables to pass. Item names are free; values are strings."
+        }
+      }
+    },
+    "trace": {
+      "type": "boolean",
+      "description": "Switch for building while recording (building in a way that later lets you trace which sources each binary was made from). Can be written as YAML on/off. Defaults to on (trace) when omitted. The degraded mode for off is in §Degradation of the instructions (SKILL.md) of stage 4 trace."
+    },
+    "usage": {
+      "$ref": "#/$defs/usageDefault",
+      "description": "Default values of the usage declaration (uniform across the package). Used to evaluate obligations and risk. It holds for every distribution unit: this version has no per-unit usage, so a unit used differently belongs in a run of its own."
+    },
+    "usage-answers": {
+      "type": "object",
+      "description": "What the person chose on the stage 1 choice screens that ask how the component is used, one list of choice keys per screen (optional). The values in usage are derived from these answers by the table in the scope skill's references/usage-choices.json, which also says which keys each screen has and which may be chosen together; a choice is kept by its key, not its number, because the number changes when the list is reordered. No stage reads this to decide obligations -- they read usage -- so this is the record of what was chosen, and the exit hook derives usage from it again to check the file.",
+      "additionalProperties": false,
+      "properties": {
+        "where-copies-go": {"$ref": "#/$defs/answerKeys"},
+        "how-used": {"$ref": "#/$defs/answerKeys", "maxItems": 1},
+        "how-other-oss-uses": {"$ref": "#/$defs/answerKeys", "maxItems": 1},
+        "upstream-changed": {"$ref": "#/$defs/answerKeys", "maxItems": 1}
+      }
+    },
+    "distribution-units": {
+      "type": "array",
+      "description": "Enumeration of what is provided. Listing these is what defines what is provided (the script proposes candidates and a person checks). The two layers of reason for the decision to include (reason + comment) are optional.",
+      "items": { "$ref": "#/$defs/distributionUnit" }
+    },
+    "non-distribution-units": {
+      "type": "array",
+      "description": "Units that were considered as candidates and then decided not to be distributed in what you provide (reason required; 1 entry = 1 decision). They are only left out of the distribution assessment and the distribution SBOM; they do not disappear from the detection records (the unit-granularity version of the same semantics as excludes).",
+      "items": { "$ref": "#/$defs/nonDistributionUnit" }
+    },
+    "excludes": {
+      "type": "array",
+      "description": "Declaration of what is not provided (sets of installed files that do not even need to be considered as candidates, such as an installed manual page or installed documentation, excluded by path pattern). A pattern is a path in the install tree, the same tree as the units' files, never a path in the source tree: which source files stage 7 asks about is decided from the trace. They are only left out of the distribution assessment and the distribution SBOM; they do not disappear from the detection records. A unit rejected after consideration goes in non-distribution-units.",
+      "items": { "$ref": "#/$defs/exclude" }
+    }
+  },
+  "$defs": {
+    "couplingValue": {
+      "description": "Coupling (how it is tied together). mere-aggregation = just bundled / process-call = calls to a separate process / dynamic-link = dynamic linking / static-link = static linking / source-integration = source incorporated. If unknown, a string starting with unknown- (e.g. unknown-varies-by-build).",
+      "anyOf": [
+        { "enum": ["mere-aggregation", "process-call", "dynamic-link", "static-link", "source-integration"] },
+        { "type": "string", "pattern": "^unknown-.+$" }
+      ]
+    },
+    "partnerValue": {
+      "description": "What it is integrated with. proprietary = the company's own non-public code / other-oss = other OSS / standalone = on its own. If unknown, a string starting with unknown-.",
+      "anyOf": [
+        { "enum": ["proprietary", "other-oss", "standalone"] },
+        { "type": "string", "pattern": "^unknown-.+$" }
+      ]
+    },
+    "distributionValue": {
+      "description": "Where it is distributed. external = goes outside the organization (default) / internal = only inside the organization / none = no copy is given to anyone (such as a run that only operates on a server). For internal and none, this tool fires none of the obligations that conveying a copy triggers (a default of this tool, not a reading of any license). The Network service use case of the OSADL Open Source License Obligations Checklists (OSLOC) is selected from network-service alone, whatever the value here (see network-service). If unknown, a string starting with unknown-.",
+      "anyOf": [
+        { "enum": ["external", "internal", "none"] },
+        { "type": "string", "pattern": "^unknown-.+$" }
+      ]
+    },
+    "flagValue": {
+      "description": "Value of an independent boolean flag. true / false, or if unknown, a string starting with unknown-. Several can hold at the same time, so they are held as flags, not an enum.",
+      "anyOf": [
+        { "type": "boolean" },
+        { "type": "string", "pattern": "^unknown-.+$" }
+      ]
+    },
+    "answerKeys": {
+      "description": "The keys of the choices picked on one choice screen. Which keys exist is the scope skill's references/usage-choices.json; scope_usage.derive() refuses a key that file does not have.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+    },
+    "usageReason": {
+      "description": "Why this run chose that value (optional). Write here only the judgment that applies to that run alone; leave the general explanation of what the item means in a comment line. It is wording that a person confirms at the stage 1 scope gate, and no processing branches on this value.",
+      "type": "string",
+      "minLength": 1
+    },
+    "couplingItem": {
+      "description": "A coupling item. Either the value itself, or a pair of value and reason (an instance may write either form).",
+      "anyOf": [
+        { "$ref": "#/$defs/couplingValue" },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "$ref": "#/$defs/couplingValue" },
+            "reason": { "$ref": "#/$defs/usageReason" }
+          }
+        }
+      ]
+    },
+    "partnerItem": {
+      "description": "A partner item. Either the value itself, or a pair of value and reason.",
+      "anyOf": [
+        { "$ref": "#/$defs/partnerValue" },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "$ref": "#/$defs/partnerValue" },
+            "reason": { "$ref": "#/$defs/usageReason" }
+          }
+        }
+      ]
+    },
+    "distributionItem": {
+      "description": "A distribution item. Either the value itself, or a pair of value and reason.",
+      "anyOf": [
+        { "$ref": "#/$defs/distributionValue" },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "$ref": "#/$defs/distributionValue" },
+            "reason": { "$ref": "#/$defs/usageReason" }
+          }
+        }
+      ]
+    },
+    "flagItem": {
+      "description": "A boolean flag item. Either the value itself, or a pair of value and reason.",
+      "anyOf": [
+        { "$ref": "#/$defs/flagValue" },
+        {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": {
+            "value": { "$ref": "#/$defs/flagValue" },
+            "reason": { "$ref": "#/$defs/usageReason" }
+          }
+        }
+      ]
+    },
+    "usageDefault": {
+      "type": "object",
+      "description": "Default values of the usage declaration. Five of the six items are required; only user-product is optional. Each item can be written either as the value itself or as a pair of the value and that run's reason.",
+      "required": ["modified", "coupling", "distribution", "partner", "network-service"],
+      "additionalProperties": false,
+      "properties": {
+        "modified": {
+          "$ref": "#/$defs/flagItem",
+          "description": "Whether the upstream source was changed (editing, adding, deleting, applying patches). Settings passed from outside, such as build arguments, are not included (those belong to build)."
+        },
+        "coupling": { "$ref": "#/$defs/couplingItem" },
+        "distribution": { "$ref": "#/$defs/distributionItem" },
+        "partner": { "$ref": "#/$defs/partnerItem" },
+        "network-service": {
+          "$ref": "#/$defs/flagItem",
+          "description": "Whether functionality is provided over a network (AGPL-class)."
+        },
+        "user-product": {
+          "$ref": "#/$defs/flagItem",
+          "description": "Whether it is distributed built into a User Product as GPLv3 section 6 defines it (broadly, a product for consumers or for the home). When true, OSLOC's User product condition is evaluated as true. GPLv3 section 6 asks for Installation Information when object code goes out with such a product to someone who comes to own or use it, and not when the product is built so that no one, the distributor included, can ever put a changed program onto it; read section 6 itself for the exact conditions (https://www.gnu.org/licenses/gpl-3.0.html). If omitted, stage 8 assessment reports \"not determined\"."
+        }
+      }
+    },
+    "distributionUnit": {
+      "type": "object",
+      "required": ["name", "distribution-form"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Name of the distribution unit (such as the soname for a shared library)." },
+        "type": { "type": "string", "description": "Human-facing label for the kind (shared-library, executable, etc.; free string). A static library cannot be a distribution unit in this version: stage 4 trace cannot read every member's build record from an archive, so a file ending in .a is refused below." },
+        "distribution-form": {
+          "enum": ["source", "binary", "source-and-binary"],
+          "description": "Distribution form (the form of what is handed over). source = source form (as source) / binary = non-source (object) form / source-and-binary = both. The script proposes it from the contents (trace and source), and a person confirms. It is not usage, so it has no unknown."
+        },
+        "files": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[^*?\\[]+$", "not": { "pattern": "\\.a$" } },
+          "description": "Exact paths of the files that make up this unit (relative paths after install). Patterns are not taken: the declared-versus-built check, trace and interpretation each compare a path as written. It may be incomplete at first; it is refined by matching it against what trace actually found."
+        },
+        "reason": { "type": "string", "description": "Reason code for the decision to include this unit in what is provided (optional; free string, no vocabulary defined in v1)." },
+        "comment": { "type": "string", "description": "A person's free text for the decision to include (optional)." }
+      }
+    },
+    "nonDistributionUnit": {
+      "type": "object",
+      "required": ["name", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Name of the unit, or a group name a person gives (e.g. development-headers)." },
+        "type": { "type": "string", "description": "Human-facing label for the kind (static-library, header-set, etc.; free string)." },
+        "files": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[^*?\\[]+$" },
+          "description": "Exact paths of the matching files (relative paths after install; patterns go in excludes). Used to bundle a set covered by the same decision into one entry."
+        },
+        "reason": { "type": "string", "description": "Reason code for the decision not to distribute (required). The recommended vocabulary is alternative-form-not-distributed / build-time-only / not-in-this-product / other. Not restricted as a string in v1." },
+        "comment": { "type": "string", "description": "A person's free text (background of the decision; optional)." }
+      }
+    },
+    "exclude": {
+      "type": "object",
+      "required": ["pattern", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": { "type": "string", "description": "Pattern of installed paths not provided, relative to the install root like the units' files (e.g. usr/share/doc/**). Not a source-tree path." },
+        "reason": { "type": "string", "description": "Reason code: a short word such as documentation or test (not restricted as a string in v1)." },
+        "comment": { "type": "string", "description": "Optional additional note." }
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+name: Prompt or screen feedback
+description: At a human approval screen, you did not know what to answer, or the screen did not tell you what it was asking.
+labels: ["screen-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This helps us improve the examples and the wording of the screens. Issues are public. Do not paste information about the software you provide; describe the situation in general terms if needed. See CONTRIBUTING.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version in plugins/utadoli/.claude-plugin/plugin.json, or the commit you used.
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Stage and screen
+      description: Which stage and which screen (the title shown on the screen).
+    validations:
+      required: true
+  - type: textarea
+    id: unclear
+    attributes:
+      label: What was unclear
+      description: What you wanted to answer, and why you could not tell how to say it.
+    validations:
+      required: true
+  - type: textarea
+    id: answered
+    attributes:
+      label: What you answered in the end (optional)
+  - type: checkboxes
+    id: before-submitting
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed information that is not mine to publish.
+          required: true
+        - label: I agree to follow this project's Code of Conduct (CODE_OF_CONDUCT.md).
+          required: true

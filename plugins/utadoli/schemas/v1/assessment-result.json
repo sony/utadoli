@@ -1,0 +1,457 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/assessment-result.json",
+  "title": "assessment-result",
+  "description": "Output of the assessment stage (stage 8). Building on conclusion-result.json (the stage 7 conclusion after human confirmation), it assesses, per distribution unit, the obligations that may apply to the concluded license (applicability) and license compatibility, and holds the distribution go/no-go gate (fail-closed). Obligations are not invented; they are re-derived from the pinned OSADL Open Source License Obligations Checklists (OSLOC), the obligation DB. The assessment covers distribution units; the package's importance-ordered union is not a distribution gate target (components outside every distribution unit are a summary on the report/SBOM side). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nunit cells correspond to units[] in conclusion-result.json (a script can follow them via based_on). The verbatim text and provenance of obligations are not repeated in the result; the obligation_db version is referenced only once, and obligations_resolved points to entries with obligation_ref (the key into the DB). Compatibility uses the five values of the OSADL matrix; a single-license unit has no pairs, so verdict=YES and pairs=[] (no matrix lookup needed). Shared definitions are $ref'd from schemas/v1/common-defs.json by full URL. The $id is an identifier, not a download location: nothing fetches it. The overall distribution go/no-go decision (manual-approval gate) is held by the manifest ledger (gate object); this file holds the per-unit deterministic assessment (same shape as conclusion-result.json).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "based_on", "obligation_db", "units"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version (per file)."
+    },
+    "based_on": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Reference to the conclusion (conclusion-result.json) this assessment built on. When the conclusion is updated, the content hash mismatch makes the up-to-date check report stale, and the assessment is re-run.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the conclusion (conclusion-result.json)." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the conclusion."
+        }
+      }
+    },
+    "obligation_db": {
+      "$ref": "#/$defs/dbRef",
+      "description": "Provenance and version of the obligation DB (OSADL OSLOC) consulted. obligation_ref in obligations_resolved points into this DB."
+    },
+    "compatibility_matrix": {
+      "$ref": "#/$defs/dbRef",
+      "description": "Provenance and version of the compatibility data (OSADL compatibility matrix) consulted (optional). In a run with only single-license units no pair is judged, so it is not consulted, and note says so."
+    },
+    "units": {
+      "type": "array",
+      "description": "Assessment per distribution unit. Corresponds to units[] in conclusion-result.json.",
+      "items": { "$ref": "#/$defs/unitAssessment" }
+    },
+    "annotations": {
+      "type": "array",
+      "description": "Record of what was checked at the manual-approval gate (who checked what and when, and what was sent back). Uses the same SPDX Annotation type as the field of the same name in stage 7. This stage is the gate that decides whether distribution may go ahead, so the name and timestamp left in the ledger alone would not leave in the run 'what was looked at to approve it' (the ledger's gate field is designed to stay a mapping table, not a place to write deliberations).",
+      "items": { "$ref": "#/$defs/annotation" }
+    }
+  },
+  "$defs": {
+    "evidenceGapEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "concluded"],
+      "description": "One evidence gap. Carries the locations of the supporting and the opposing evidence as they are, so a person can open the actual files on the spot.",
+      "properties": {
+        "path": { "type": "string", "description": "Path of the cell (relative to the run directory)." },
+        "concluded": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "Concluded value of that cell. Even when the evidence conflicts, the value may be decided."
+        },
+        "status": { "type": "string", "description": "Finalization status assigned by stage 7 conclusion (decided, proposed, pending). A conflicting cell can still be decided." },
+        "supporting": {
+          "type": "array",
+          "description": "Supporting evidence.",
+          "items": { "$ref": "#/$defs/gapEvidence" }
+        },
+        "opposing": {
+          "type": "array",
+          "description": "Opposing evidence (the values that the conflicting sources state). Empty when missing.",
+          "items": { "$ref": "#/$defs/gapEvidence" }
+        },
+        "reason": { "type": "string", "description": "When missing, why there is nothing to match (no-evidence, unresolved-marker, not-scanned, no-detection)." }
+      }
+    },
+    "gapEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Location of one piece of evidence. The three things needed to open the actual file at the human gate (path, content hash, location).",
+      "properties": {
+        "path": { "type": "string", "description": "Path of the grounding file." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the grounding file."
+        },
+        "location": { "type": "string", "description": "Location (e.g. line range '5-22'). Which file the lines belong to is determined by where the grounds come from (same caveat as evidenceRef.location in conclusion-machine)." },
+        "expression": { "type": "string", "description": "The license expression that this evidence states." }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["annotator", "annotation_date", "annotation_type", "comment"],
+      "description": "Event record of the SPDX Annotation type (same shape as conclusion-result.json).",
+      "properties": {
+        "annotator": { "type": "string", "description": "Annotator (named)." },
+        "annotation_date": { "type": "string", "format": "date-time", "description": "Date and time of the annotation." },
+        "annotation_type": { "enum": ["REVIEW", "OTHER"], "description": "SPDX annotationType (a human review is REVIEW)." },
+        "comment": { "type": "string", "description": "Body of the annotation (what was checked or sent back)." },
+        "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What this annotation refers to (optional).",
+          "properties": {
+            "kind": { "enum": ["unit", "package", "stage"] },
+            "id": { "type": "string", "description": "Stable id of the target (for kind=stage, the whole stage)." }
+          }
+        }
+      }
+    },
+    "dbRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "version"],
+      "description": "Reference to external reference data (fetched, read-only, pinned during environment preparation). Verbatim data is not copied into the result; only the version is referenced.",
+      "properties": {
+        "source": { "type": "string", "description": "Provenance (e.g. OSADL OSLOC, OSADL compatibility matrix)." },
+        "version": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "description": "The version the run used (for a site fetch, the published update time). null when not consulted, with note filling in."
+        },
+        "path": { "type": "string", "description": "Location on the shared reference data side (spans runs; optional)." },
+        "note": { "type": "string", "description": "Supplementary note (e.g. not consulted because single license; optional)." }
+      }
+    },
+    "unitAssessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "concluded", "licenses", "selection", "gate", "compatibility", "obligations_resolved", "actions"],
+      "description": "Assessment of one distribution unit. Holds obligation applicability, compatibility, the gate and actions self-contained (so the human gate can approve a concrete state; same idea as conclusion-result.json).",
+      "properties": {
+        "unit": { "type": "string", "description": "Distribution unit name (e.g. libz.so.1)." },
+        "id": { "type": "string", "description": "Mapping to the stable id of the unit cell in conclusion-result.json (optional; for tracing)." },
+        "concluded": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "This unit's conclusion (the SPDX expression matching units[].concluded in conclusion-result.json)."
+        },
+        "licenses": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The individual licenses obtained by decomposing the concluded expression for obligation and compatibility assessment (the set after decomposing AND/OR/WITH).",
+          "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" }
+        },
+        "selection": {
+          "$ref": "#/$defs/selection",
+          "description": "The USE CASE and conditions (IF) triggered by the scope usage declaration, and the inputs that selected them."
+        },
+        "gate": {
+          "$ref": "#/$defs/gateResult",
+          "description": "This unit's distribution go/no-go gate (fail-closed)."
+        },
+        "compatibility": {
+          "$ref": "#/$defs/compatibility",
+          "description": "Compatibility of the coexisting licenses (aggregate of the OSADL five values)."
+        },
+        "obligations_resolved": {
+          "type": "array",
+          "description": "Triggered obligation atoms (details; for tracing). The verbatim text is on the obligation DB side; here they are pointed to with obligation_ref.",
+          "items": { "$ref": "#/$defs/obligationResolved" }
+        },
+        "actions": {
+          "type": "array",
+          "description": "Headings for 'what to actually do' (deduplicated at action granularity; for report and for people to read).",
+          "items": { "$ref": "#/$defs/action" }
+        },
+        "choices": {
+          "type": "array",
+          "description": "Candidate ways to satisfy a choice obligation (EITHER/OR). Recorded unselected (selected=null): which way is taken is how the software is provided, so an open choice does not hold the gate and stage 10 hands it over.",
+          "items": { "$ref": "#/$defs/choice" }
+        },
+        "notices": {
+          "type": "array",
+          "description": "Non-blocking notices (patent-hint, strong-copyleft-linked, etc.; includes markers left by conclusion).",
+          "items": { "$ref": "#/$defs/notice" }
+        },
+        "human_decision": {
+          "$ref": "#/$defs/humanDecision",
+          "description": "Record of how this unit's exception was handled at the manual-approval gate. The typical case is accepting an incompatible license combination and moving on, but resolving the cause and sending it back are written in the same field. The ledger's (manifest) gate.resolutions holds only the mapping table; the substance of the disposition is authoritative here."
+        },
+        "evidence_gaps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["conflicting", "missing"],
+          "description": "Cells in this distribution unit whose evidence state is conflicting or missing, taken from evidence_state in stage 7 conclusion. This version does not write this field.",
+          "properties": {
+            "conflicting": {
+              "type": "array",
+              "description": "Cells whose evidence conflicts across sources. The value may be decided (the conflict remains even with status=decided).",
+              "items": { "$ref": "#/$defs/evidenceGapEntry" }
+            },
+            "missing": {
+              "type": "array",
+              "description": "Cells with no evidence to match.",
+              "items": { "$ref": "#/$defs/evidenceGapEntry" }
+            }
+          }
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["use_cases", "conditions", "from"],
+      "description": "Which OSLOC USE CASE and IF were triggered, and the scope usage declaration they came from.",
+      "properties": {
+        "use_cases": {
+          "type": "array",
+          "description": "Triggered USE CASE (e.g. Binary delivery). If the concluded license's checklist has no matching item, that USE CASE yields no obligation.",
+          "items": { "type": "string" }
+        },
+        "conditions": {
+          "type": "array",
+          "description": "Triggered conditions (IF; e.g. Software modification): the ones the declaration answered yes. A condition this run could not judge is not listed here; its obligations carry it with status=conditional.",
+          "items": { "type": "string" }
+        },
+        "conditions_not_fired": {
+          "type": "array",
+          "description": "Conditions evaluated as false from the usage declaration, which therefore produced no obligation. Optional; not written when there are none. Holds the number of obligations and the action headings that would arise if the condition were true, so the reader can see what a single declaration removed.",
+          "items": { "$ref": "#/$defs/conditionNotFired" }
+        },
+        "conditions_not_judged": {
+          "type": "array",
+          "description": "Conditions (IF) no declared value answers, so this run did not judge them. The obligations under them are in obligations_resolved with status=conditional and the condition in condition. Optional; not written when there are none. Recorded apart from the rows because a row's condition joins every condition above it, and one that held can sit above one that was not judged.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["license", "use_case", "condition"],
+            "properties": {
+              "license": { "type": "string" },
+              "use_case": { "type": "string" },
+              "condition": { "type": "string", "description": "The full nested name, conditions above it joined with ' / ', as in obligations_resolved[].condition." }
+            }
+          }
+        },
+        "from": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The scope usage declaration that selected the USE CASE and IF.",
+          "properties": {
+            "distribution-form": { "enum": ["source", "binary", "source-and-binary"] },
+            "coupling": { "enum": ["mere-aggregation", "process-call", "dynamic-link", "static-link", "source-integration"] },
+            "partner": { "enum": ["proprietary", "other-oss", "standalone"] },
+            "modified": { "type": "boolean" },
+            "distribution": { "enum": ["external", "internal", "none"] },
+            "network-service": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "conditionNotFired": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license", "use_case", "condition", "declared_from", "obligations", "actions"],
+      "description": "One condition (IF) evaluated as false, and the amount of obligations that would have arisen had it been true.",
+      "properties": {
+        "license": { "type": "string", "description": "License that has the condition (key in the obligation DB)." },
+        "use_case": { "type": "string", "description": "The USE CASE under which the condition sits (e.g. Binary delivery)." },
+        "condition": { "type": "string", "description": "Name of the condition (spelled as in the obligation DB; not translated). Nested conditions take the form 'A / B'." },
+        "declared_from": { "type": "string", "description": "Location of the usage declaration judged false (e.g. usage.modified). The copy of the declaration itself is held by selection.from." },
+        "obligations": { "type": "integer", "minimum": 1, "description": "Number of obligations that arise when this condition is true. It is counted with only this condition made true, the other inputs answering as declared. So when nested conditions read the same declaration (such as LGPL's Software modification Uses Linked work), the obligations beneath them are not in this count: it does not match the number that comes back when the declaration is flipped." },
+        "actions": {
+          "type": "array",
+          "description": "Action headings held by the obligations under this condition (deduplicated). The same heading may also arise from other obligations, so appearing here does not mean 'that heading disappeared from the screen'. Whether it disappeared is found by comparing with this unit's actions.",
+          "items": { "$ref": "#/$defs/actionVocab" }
+        }
+      }
+    },
+    "gateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reasons"],
+      "description": "The distribution go/no-go gate. pass = no reason to stop / blocked = hard block (compatibility NO [no license to incorporate it into], NOASSERTION, an undefined or unknown ID, a concluded license not in the obligation DB, an unresolved OR expression) / needs-decision = can proceed once a person decides (a choice obligation not yet chosen, license propagation, compatibility verdict deferred [UNKNOWN/CHECKDEP/UNDEF], an unknown-* usage declaration). Errs on the safe side and stops.",
+      "properties": {
+        "status": { "enum": ["pass", "blocked", "needs-decision"] },
+        "reasons": {
+          "type": "array",
+          "description": "Reasons for the gate (the script's reasons, as human-readable sentences). Empty for pass.",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "pairs"],
+      "description": "Compatibility of the coexisting concluded licenses (OSADL five values; aggregate of directional pair verdicts). A single-license unit has no pairs: verdict=YES, pairs=[].",
+      "properties": {
+        "verdict": { "enum": ["YES", "NO", "UNKNOWN", "CHECKDEP", "UNDEF"] },
+        "pairs": {
+          "type": "array",
+          "description": "Verdict for each directional pair.",
+          "items": { "$ref": "#/$defs/compatibilityPair" }
+        }
+      }
+    },
+    "compatibilityPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "value"],
+      "properties": {
+        "from": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+        "to": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+        "value": { "enum": ["YES", "NO", "UNKNOWN", "CHECKDEP", "UNDEF"] }
+      }
+    },
+    "obligationResolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license", "kind", "action", "status", "obligation_ref", "mapping_status"],
+      "description": "One triggered obligation atom. Holds the license, USE CASE, condition (IF), kind (must/must-not), the corresponding action, the status, and the key into the obligation DB. The verbatim text is on the DB side.",
+      "properties": {
+        "license": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression",
+          "description": "License that imposes this obligation."
+        },
+        "use_case": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "description": "Triggered USE CASE (null allowed when it comes from a condition IF and is not tied to a USE CASE)."
+        },
+        "condition": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "description": "The condition (IF) the obligation sits under, nested ones joined with ' / '. With status=conditional it is a condition this run could not judge from the declaration; otherwise it held. null when the obligation data puts it under no condition."
+        },
+        "kind": {
+          "enum": ["must", "must-not"],
+          "description": "Kind of obligation (YOU MUST / YOU MUST NOT)."
+        },
+        "action": {
+          "$ref": "#/$defs/actionVocab",
+          "description": "The standard action this obligation atom is normalized to."
+        },
+        "status": {
+          "enum": ["applicable", "conditional", "choice-required"],
+          "description": "applicable = applies. conditional = sits under a condition (IF) this run could not judge from the declaration: it applies only if that condition holds, and nothing here says whether it does. conditional wins over choice-required, and depends_on_choice still names the choice. choice-required = the way to satisfy it is a choice not yet made (EITHER/OR or EITHER IF/OR IF)."
+        },
+        "obligation_ref": {
+          "type": "string",
+          "description": "Key into the obligation DB (OSLOC JSON). e.g. osloc:Zlib#Binary delivery/YOU MUST NOT/Misrepresent Authorship. The verbatim text is on the DB side."
+        },
+        "attributes": {
+          "type": "array",
+          "description": "Fulfillment conditions qualifying this obligation (OSLOC ATTRIBUTE). They state how the obligation is met, such as the form the source takes, how long an offer stays open, or a ceiling on what may be charged (optional). Nesting, and an IF that qualifies only the attribute, are expressed as paths of the form 'A / B' (e.g. IF Binary delivery Via Internet / Source code delivery Via Internet / On same server). When an attribute itself refers to a separate act (e.g. MPL-2.0's Delayed source code delivery), a separate obligation entry arises.",
+          "items": { "type": "string" }
+        },
+        "attributes_no_row": {
+          "type": "array",
+          "description": "Segments of attributes that have no row in the fulfillment-condition mapping table (attribute-actions.md, one row per exact attribute term). An attribute without a row changes no action, so the obligation is read as lighter than it really is. Always written when attributes is written; if there are none, write an empty array: omitting it would make 'nothing lacks a row' indistinguishable from 'not computed'. Segments are cut by the same rule as --in-play in check_attribute_actions.py (split on 'A / B', and drop segments starting with IF, since they are not attributes).",
+          "items": { "type": "string" }
+        },
+        "mapping_status": {
+          "enum": ["mapped", "no-row"],
+          "description": "Whether a rule of the obligation-term mapping table (atom-actions.md, rules over OSLOC's verbs and objects) covered this atom. mapped = a rule matched, and its action (including rules that route the atom to a person) was assigned / no-row = no rule matched, and it fell back to the default, manual-review. For obligations routed to a person these two look the same on screen, so the quote block states this value."
+        },
+        "depends_on_choice": {
+          "type": "string",
+          "description": "When the obligation comes from a branch of a choice obligation (EITHER/OR or EITHER IF/OR IF), the corresponding choices[].id (optional). Paired with status=choice-required, or with status=conditional when the branch also sits under a condition this run could not judge."
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "materialized_in", "from_licenses"],
+      "description": "Action (what to actually do). materialized_in distinguishes those that produce an artifact (include-attribution, provide-source) from constraints on conduct (keep-notices-and-rights, preserve-relink-and-debug).",
+      "properties": {
+        "action": { "$ref": "#/$defs/actionVocab" },
+        "materialized_in": {
+          "enum": ["report-notice", "source-or-offer", "constraint", "manual"],
+          "description": "Where it takes shape. report-notice = attribution notices etc. in the artifacts / source-or-offer = the source or a written offer / constraint = a constraint on conduct (no artifact is produced) / manual = human review."
+        },
+        "from_licenses": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Licenses that required this action (a deduplicated heading, so there can be more than one).",
+          "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" }
+        },
+        "depends_on_choice": {
+          "type": "string",
+          "description": "When the action depends on a choice obligation, the corresponding choices[].id (optional)."
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "obligation", "options", "selected"],
+      "description": "Candidate ways to satisfy a choice obligation. Chosen by a human or by local-policy.",
+      "properties": {
+        "id": { "type": "string", "description": "Stable id of the choice (referenced from actions[].depends_on_choice)." },
+        "obligation": { "type": "string", "description": "What the choice is about (a human-readable description)." },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Candidate ways to satisfy it (EITHER/OR).",
+          "items": { "type": "string" }
+        },
+        "selected": {
+          "anyOf": [{ "type": "string" }, { "type": "null" }],
+          "description": "The selected candidate (null when not yet chosen → gate is needs-decision)."
+        }
+      }
+    },
+    "notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "note"],
+      "description": "Non-blocking notice (a caution for people to read).",
+      "properties": {
+        "kind": { "type": "string", "description": "Kind of notice (e.g. patent-hint, strong-copyleft-linked, internal-distribution)." },
+        "note": { "type": "string", "description": "Body of the notice (a human-readable sentence)." }
+      }
+    },
+    "humanDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "by", "at"],
+      "description": "The disposition a person made at the manual-approval gate. References to facts (grounds, references) and free text (note) are held separately. Holds no vocabulary describing how a license is treated: it does not label facts but points to where they are. Labeling a fact would mean this tool stated 'that fact is a reason for the disposition'.",
+      "properties": {
+        "action": {
+          "enum": ["resolved", "accepted", "rejected"],
+          "description": "The disposition. resolved = resolve the cause of the exception and move on / accepted = accept the exception as it is and move on (risk acceptance; it remains afterwards) / rejected = do not allow the disposition and send it back. The same three values as the ledger's gate.resolutions[].disposition."
+        },
+        "by": { "type": "string", "description": "The person who made the disposition (named; same spelling as the ledger's gate.by: Name <email>)." },
+        "at": { "type": "string", "format": "date-time", "description": "Date and time of the disposition." },
+        "grounds": {
+          "type": "array",
+          "description": "References to facts inside the run. The orchestrator fills them in from the material shown on screen at that gate (the person is not asked: what a person has in mind is the judgment and the words of the reason, not which position in which file they looked at). When pointing to the stage 1 usage declaration (distribution-scope.yaml), role is requirement: a premise set by an upstream stage that this judgment follows (the same usage as verification-result pointing to conclusion-result).",
+          "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/grounds" }
+        },
+        "references": {
+          "type": "array",
+          "description": "References to facts outside the run (URLs of issues or discussions reported upstream, etc.). Only what a person cites goes in; the script does not fill them in by guessing (a guess is not a record). No kind is attached: this tool does not state which facts are reasons for the disposition.",
+          "items": { "type": "string", "format": "uri" }
+        },
+        "note": {
+          "type": "string",
+          "description": "Reason for the judgment (free text). The tool fills it in from the file of wording the user confirmed (the orchestrator writes the draft and the person confirms it; the person is not made to compose text). Statements of where responsibility lies are not written: 'because it is an upstream problem' is a claim, not a fact."
+        },
+        "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" }
+      }
+    },
+    "actionVocab": {
+      "enum": [
+        "include-attribution",
+        "provide-source",
+        "provide-installation-information",
+        "state-modifications",
+        "same-license",
+        "disclose-on-network-use",
+        "keep-notices-and-rights",
+        "preserve-relink-and-debug",
+        "do-not-misrepresent-origin",
+        "manual-review"
+      ],
+      "description": "Action vocabulary (do-not-misrepresent-origin is the OSLOC obligation not to misrepresent origin. provide-installation-information is the Installation Information of GPLv3 section 6, which LGPLv3 and AGPLv3 also carry: the information (procedures, authorization keys) needed to install and run a modified version in a User Product; it is a dedicated slot so that it is shown on its own, not inside provide-source. The atom→action mapping is the assessment skill's references/atom-actions.md)."
+    }
+  }
+}

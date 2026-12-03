@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/conclusion-result.json",
+  "title": "conclusion-result",
+  "description": "The final output of stage 7 conclusion. A separate write-once file, written as the result of re-running with the human overlay layered on the script output conclusion-machine.json (split into two files, the script output and the final version). Both are kept, so you can always trace how far the script could go and what a person changed. For assessment to pass, no NOASSERTION, unresolved OR expression, or undefined ID may remain here on a cell the gate asks about (a file outside the gate's scope keeps the script's value) (they are resolved at the conclusion manual-approval gate). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nCells have the same shape as conclusion-machine (id/path/unit/concluded/status/machine_reason_code/evidence), with the human action human_decision (approve/select/resolve/override) and two-layer reasons (a deterministic reason code + a person's free text) added. The overlay has three sources: the human gate decision, reuse across versions, and conclusions made externally. Judgment 'events' (who approved or sent back what, and when) are kept separately as SPDX Annotation-style records. In the final version, concluded is a concrete value or NONE; no null, NOASSERTION, or unresolved OR remains (resolved at the human gate). Common definitions are referenced with $ref by full URL to schemas/v1/common-defs.json. evidenceRef has scanner_license (the facts the scanner publishes about that key: the raw key, the category, the two flags, and the reference URL) as an optional field. It is absent in runs built from scan results that have no category field. evidenceRef has state, and cells have evidence_state (what the evidence is like now: current, missing, conflicting), as optional fields. Even when a person confirms the value, the fact that the evidence was split stays in this field. The $id is an identifier, not a download location: nothing fetches it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "based_on", "files", "units", "package", "annotations"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version (per file)."
+    },
+    "based_on": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Reference to the script output this final version was finalized on (the origin of the re-run). When the script output is updated, human judgments are re-applied automatically, keyed on content hash (after confirmation), and the final version is rebuilt.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the script output (conclusion-machine.json)." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the script output."
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "description": "Final cells of file x concluded.",
+      "items": { "$ref": "#/$defs/resolvedCell" }
+    },
+    "units": {
+      "type": "array",
+      "description": "Final cells of unit x concluded.",
+      "items": { "$ref": "#/$defs/resolvedCell" }
+    },
+    "package": {
+      "$ref": "#/$defs/resolvedCell",
+      "description": "Final cells of package x concluded."
+    },
+    "resolution_view": {
+      "type": "array",
+      "description": "The final concluded value resolved per (file, distribution unit) (for embedding in report; any OR already settled by election).",
+      "items": { "$ref": "#/$defs/resolutionEntry" }
+    },
+    "annotations": {
+      "type": "array",
+      "description": "The record of judgment 'events' (who approved what and sent back what, and when). Kept in SPDX Annotation form. The values themselves and the two-layer reasons (the deterministic reason code machine_reason_code and the person's free text human_decision.note) are held by the cells; this is the ledger of events.",
+      "items": { "$ref": "#/$defs/annotation" }
+    }
+  },
+  "$defs": {
+    "resolvedCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "concluded", "status", "machine_reason_code", "evidence"],
+      "description": "One cell after finalizing. The identity is path + content_hash for file, unit for unit, and id only for package. concluded is a concrete license expression or NONE (no null, NOASSERTION, or unresolved OR remains) on every cell the gate asks about; a cell with gate_scope outside is not asked, keeps the script's value and status, and has no human_decision. Cells a person touched have human_decision (decided cells nobody touched are approval only, and human_decision may be omitted).",
+      "properties": {
+        "id": { "type": "string", "description": "Stable id matching the cell in the script output." },
+        "path": { "type": "string", "description": "Relative path, for a file cell." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash, for a file cell (the key for re-applying human judgments)."
+        },
+        "unit": { "type": "string", "description": "Distribution unit name, for a unit cell." },
+        "concluded": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue",
+          "description": "The confirmed value. A concrete license expression or the reserved word NONE. No NOASSERTION remains on a cell the gate asks about (already resolved by a person). A cell outside the gate's scope (gate_scope outside) keeps the script's value, NOASSERTION where it had none."
+        },
+        "status": {
+          "enum": ["decided", "pending", "proposed"],
+          "description": "In the final version every cell the gate asks about is decided (pending and proposed are resolved at the human gate). A cell outside the gate's scope (gate_scope outside) keeps the script's status."
+        },
+        "machine_reason_code": { "type": "string", "description": "Deterministic reason code carried over from the script output (the script layer of the two-layer reasons)." },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceRef" }
+        },
+        "human_decision": {
+          "$ref": "#/$defs/humanDecision",
+          "description": "The human action (only on cells a person touched). The human layer of the two-layer reasons."
+        },
+        "evidence_state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "The state of this cell's evidence. Carried over from the script output. Even when a person confirms the value, the fact that the evidence was split does not go away, so it is kept as is. Optional field."
+        },
+        "gate_scope": { "enum": ["distribution-unit", "license-text", "untraced", "outside"], "description": "Whether stage 7's gate asks a person about this file. Value distribution-unit = built into a distribution unit (the path is in resolution_view). Value license-text = not built in, but the file stage 9 report takes a licence's full text from (the rule is license_text_source.py, shared by both stages). In the final, license-text also marks an outside file the gate asked about because a person's answer moved a licence's text to it (apply_conclusion_overrides.py exit 7). Value untraced = a distribution unit was not traced, so which files went in is unknown and every file is asked. Value outside = none of these; the gate does not ask, and the final keeps the script's value, NOASSERTION where it had none. Optional; a cell without it is read as one the gate asks about. On the package cell it is always outside: no deliverable reads the whole-tree value." }
+      },
+      "if": { "properties": { "gate_scope": { "const": "outside" } }, "required": ["gate_scope"] },
+      "then": { "not": { "required": ["human_decision"] } },
+      "else": { "properties": { "status": { "const": "decided" }, "concluded": { "not": { "const": "NOASSERTION" } } } }
+    },
+    "humanDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "overlay_source"],
+      "description": "The human action (the overlay and the record of the judgment).",
+      "properties": {
+        "action": {
+          "enum": ["approve", "select", "resolve", "override"],
+          "description": "approve = confirm a decided value from the script as is / select = choose from a proposed OR expression / resolve = resolve pending (NOASSERTION) to an ID or NONE / override = change a decided value to a different conclusion, with a reason."
+        },
+        "overlay_source": {
+          "enum": ["human-gate", "cross-version-reuse", "external-conclusion"],
+          "description": "Source of the overlay. human-gate = the human gate decision / cross-version-reuse = reuse across versions / external-conclusion = a conclusion made by an external tool or in another session (with provenance; only when the content hash matches). This version writes only human-gate."
+        },
+        "machine_value": {
+          "description": "For override/resolve, the value the script output had (or NOASSERTION, null). Kept so that the difference can be traced.",
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue" },
+            { "type": "null" }
+          ]
+        },
+        "by": { "type": "string", "description": "The person who took the action (named)." },
+        "at": { "type": "string", "format": "date-time", "description": "Date and time of the action." },
+        "note": { "type": "string", "description": "The reason the person confirmed (the human layer of the two-layer reasons). Whether the sentence is still the run's draft is in wording_ref.kept_as_drafted." },
+        "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
+        "reference": { "type": "string", "description": "Reference to a tracking item (a ticket, etc.) (optional)." },
+        "mode": { "enum": ["individual", "batch"], "description": "How the person took this file cell at the gate (written by apply_conclusion_overrides.py from the gate ordering). individual = asked about this cell by itself (it needed a value, or a condition under which the script's way of settling it would be wrong was met). batch = approved once with every other cell the script settled, after the gate showed how they were settled, which conditions were checked, and a sample. Optional: absent on unit and package cells." },
+        "sampled": { "type": "boolean", "description": "With mode batch only: whether this cell was among the files the gate ordering sampled for the person to check in the files themselves before the one approval. false means the person approved it without its file being opened at this gate." },
+        "outside_list": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^LicenseRef-[A-Za-z0-9.-]+$" },
+          "description": "The LicenseRef- names in this cell's concluded value that the person confirmed, at the gate, as licenses the SPDX list does not hold. check_concluded_names.py accepts a LicenseRef- name only when it is here; absent = none confirmed."
+        },
+        "external_origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Provenance when overlay_source=external-conclusion (which tool, who, when). This version does not write this field.",
+          "properties": {
+            "tool": { "type": "string" },
+            "by": { "type": "string" },
+            "at": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["annotator", "annotation_date", "annotation_type", "comment"],
+      "description": "SPDX Annotation-style event record.",
+      "properties": {
+        "annotator": { "type": "string", "description": "Annotator (named)." },
+        "annotation_date": { "type": "string", "format": "date-time", "description": "Date and time of the annotation." },
+        "annotation_type": {
+          "enum": ["REVIEW", "OTHER"],
+          "description": "SPDX annotationType (REVIEW for a manual review)."
+        },
+        "comment": { "type": "string", "description": "Body of the annotation (what was approved or sent back)." },
+        "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The cell this annotation refers to (optional).",
+          "properties": {
+            "kind": { "enum": ["file", "unit", "package", "stage"] },
+            "id": { "type": "string", "description": "Stable id of the cell (the whole stage when kind=stage)." }
+          }
+        }
+      }
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path", "content_hash"],
+      "description": "Reference to grounds (same shape as in conclusion-machine.json).",
+      "properties": {
+        "kind": { "enum": ["detection", "declared", "inheritance", "marker"] },
+        "path": { "type": "string" },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "location": { "type": "string" },
+        "expression": {
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+            { "type": "null" }
+          ]
+        },
+        "source_kind": { "type": "string" },
+        "detail": { "type": "string" },
+        "scanner_license": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Facts the scanner publishes about that key (same shape as in conclusion-machine).",
+          "properties": {
+            "raw": { "type": "string" },
+            "category": { "type": "string" },
+            "is_unknown": { "type": "boolean" },
+            "is_generic": { "type": "boolean" },
+            "licensedb_url": { "type": "string" }
+          }
+        },
+        "state": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/evidenceState",
+          "description": "What this one item of grounds is like now. Optional field."
+        }
+      }
+    },
+    "resolutionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "path", "content_hash", "concluded"],
+      "description": "The final concluded value resolved per (file, distribution unit) (for embedding in report).",
+      "properties": {
+        "unit": { "type": "string" },
+        "path": {
+          "type": "string",
+          "description": "Where the run keeps this file (the spelling used for joins inside the run). It is the value copied from stage 5 interpretation's involved_files[].path; for captured, it is the location after moving into the materials partition (materials/build-generated/...). **Users who look up this list join it with file_findings by this value**, so this is where a spelling mismatch does harm (invariant I18). The name written in what the recipient receives is build_path."
+        },
+        "build_path": {
+          "type": "string",
+          "description": "Optional. When origin=captured, where the file was during the build. **Stage 9 report writes this value into FileName in the embedding input** (path is used if it is absent): the location inside the run means nothing to the recipient, and this spelling shows that \"this file was generated during the build\" (invariant I10). Past runs without this field remain valid as they are."
+        },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "concluded": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/concludedValue" },
+        "origin": { "enum": ["upstream", "build-environment", "captured"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,591 @@
+{
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT",
+  "description": "Every screen on which a run asks the person to decide ([Confirm], [Approve], [Reply needed]), outside the stage 1 usage screens (the scope skill's usage-choices.json) and the signing screens (render_signing_screen.py), which their own tools print. render_gate_screen.py prints a screen's question and choices from here as a block whose opening rule carries gate/<key>; the orchestrator writes the frame, the label and the explanation around it, and pastes the block unchanged as the last thing in the frame. gate_screen.judge, which both the display hook and the exit hook call, lets a deciding frame through only when it holds one such block, unchanged. A choice is named by its key; its number is its place in the list. 'then' names what follows the choice, as a word of the 'then' table below, and every word is said in references/gates.md, 'The question and the choices are printed (all gates)'. Placeholders in braces are filled from the run's records (scripts/gate_values.py), never with text given to the tool: render_gate_screen.py takes --run and which entry of the record the screen is about. The words are English and pasted as they are, like every fixed text of the set (references/gates.md, 'What this tool does not decide').",
+  "then": {
+    "go-on": {
+      "says": "Record the answer the way this stage's guide records it, and put up the next screen the guide lists.",
+      "section": "utadoli/references/gates.md#The question and the choices are printed (all gates)"
+    },
+    "name-approver": {
+      "says": "The reply carries the name. Record that Name <email> as this gate's approver (gate.by) and go on; run.approver stays as it is, so the next gate shows it and asks again.",
+      "section": "utadoli/references/gates.md#The approver (`gate.by`)"
+    },
+    "write-and-report": {
+      "says": "Write the confirmed line into the declaration, then put the line render_scope.py --line prints under the label of the next screen you put up (step 3 and step 4).",
+      "section": "utadoli/references/gates.md#The stage 1 scope declaration gate (propose, confirm, then write)"
+    },
+    "propose-rewrite": {
+      "says": "Write nothing yet. Put up the rewrite as it would be written, on the screen scope-item-rewrite (step 2).",
+      "section": "utadoli/references/gates.md#The stage 1 scope declaration gate (propose, confirm, then write)"
+    },
+    "check-name": {
+      "says": "Check the name the moment it is given (check_concluded_names.py): the expression the chosen number names, as render_gate_screen.py --after prints it, or the one the person wrote. Exit 0: take it and go on. Exit 1: put up the conclusion-name screen whose options are the ones the tool lists.",
+      "section": "utadoli-conclusion/SKILL.md#Gate"
+    },
+    "sample-wrong": {
+      "says": "Record no correction for the file. Run the ordering again with --sample-found-error for that way of settling, place it, and walk the cells it now asks one at a time.",
+      "section": "utadoli-conclusion/SKILL.md#Gate"
+    },
+    "send-back": {
+      "says": "Record nothing at this gate as approved: record the answer as this gate's entry with --gate-decision sent-back and --sent-back-to the stage the choice names (its 'stage'), in the same turn. The run goes again from that stage: say so, and take the re-run path the stage's guide gives for a send-back.",
+      "section": "utadoli/references/gates.md#The question and the choices are printed (all gates)"
+    },
+    "place-wording": {
+      "says": "Check that nothing the wording rests on moved, place the confirmed file in the run, fill the artifact with apply_wording.py, and report the write inside a block (steps 3 to 5).",
+      "section": "utadoli/references/gates.md#Recording what a person said (draft, confirm in a file, then fill)"
+    },
+    "back-to-screen": {
+      "says": "Record no approval. Put up again the screen of this gate the person names -- or the choice names, as render_gate_screen.py --after prints it ('back to:') -- take its answer, and come back to this screen.",
+      "section": "utadoli/references/gates.md#The question and the choices are printed (all gates)"
+    },
+    "ask-reason": {
+      "says": "The person chose a change the plan offers. In the next turn, ask for the reason of each change chosen, in one sentence. Keep each 'choose:' line render_gate_screen.py --after printed: they are the --choose of transform_report.py decide at the approval (step 3), and the sentences go into the wording file there. Then put up the next screen the guide lists; after a change chosen on the plan's [Approve] screen, put that screen up again, with the change said back above it.",
+      "section": "utadoli-report/SKILL.md#The first stop: the plan"
+    },
+    "ask-place-and-reason": {
+      "says": "The person chose to add a line or to take a notice out. In the next turn, ask for the file and the line (named from the package's top directory, as the screen names files) and the reason, in one sentence, for each such change chosen. Keep the 'choose:' line render_gate_screen.py --after printed, with FILE:LINE written as the person named the place, once for each place (transform_report.py decide checks the file and the line against the plan and reads the lines itself; nothing of the file's text is typed). Then put up the next screen the guide lists.",
+      "section": "utadoli-report/SKILL.md#The first stop: the plan"
+    },
+    "ask-heading": {
+      "says": "The person chose to write the heading. In the next turn, ask only for the heading as it should read ('Write the heading as it should read.'); ask no reason, since the heading is the person's to decide. It goes into the wording file as the value of one name, recorded at the approval with --choose heading=written --value-wording heading=<name> (step 3). Then put up the next screen the guide lists.",
+      "section": "utadoli-report/SKILL.md#The first stop: the plan"
+    },
+    "show-changes": {
+      "says": "Put up the changes this group allows: report-group-change, with the same --run and --group. Take its answer there; its way back puts this screen up again.",
+      "section": "utadoli-report/SKILL.md#The first stop: the plan"
+    },
+    "ask-again": {
+      "says": "Put the same screen up again, with the person's answer taken into what it shows.",
+      "section": "utadoli/references/gates.md#The question and the choices are printed (all gates)"
+    },
+    "decide-again": {
+      "says": "Record the answer as this gate's entry with --gate-decision sent-back and --sent-back-to report, in the same turn. Then go back to the first stop's screens; the new decisions file is placed over the old one, and the stage builds again from the plan.",
+      "section": "utadoli-report/SKILL.md#Gate"
+    },
+    "close-unsigned": {
+      "says": "Close the run without signing, and keep it as the record; the person's answer is the reason it was not signed.",
+      "section": "utadoli/references/gates.md#Say where the run stopped (any stage)"
+    },
+    "resume": {
+      "says": "Resume the run that was not finished, as the orchestrator's guide resumes one; open no new run.",
+      "section": "utadoli/SKILL.md#2. Resolve the run directory, open the manifest, record the tools"
+    }
+  },
+  "screens": [
+    {
+      "key": "startup-package",
+      "stage": "startup",
+      "label": "Reply needed",
+      "question": ["Which package, which version, and from where?"],
+      "answer": {"then": "go-on",
+                 "lines": ["Answer with the name, the version and the URL of the source. The",
+                           "configuration label is default unless you name another."]}
+    },
+    {
+      "key": "startup-explained",
+      "stage": "startup",
+      "label": "Reply needed",
+      "question": ["Should this run explain each step as it goes?",
+                   "At each step I explain what I run, under which rule, and what",
+                   "came of it. Without it, stages 2 to 6 run without showing you",
+                   "anything until stage 7. You can change this later, from the",
+                   "next stage on. On or off carries over to this run's next",
+                   "session; how much it says lasts for this session only."],
+      "choices": [
+        {"key": "yes", "then": "go-on",
+         "lines": ["Yes, explain each step"]},
+        {"key": "no", "then": "go-on",
+         "lines": ["No (the default)"]}
+      ]
+    },
+    {
+      "key": "startup-boundaries",
+      "stage": "startup",
+      "label": "Reply needed",
+      "lead": ["At each cut, the run stops and gives you one line. You open a",
+               "new session, paste the line, and the run goes on there. With a",
+               "cut after every stage, the screens where you check what the run",
+               "concluded come at the start of a conversation, not late in a",
+               "long one."],
+      "question": ["Where should this run cut its context?"],
+      "choices": [
+        {"key": "one-stage-per-session", "then": "go-on",
+         "lines": ["After every stage: each stage in a new session (the default)"]},
+        {"key": "after-manual-gates", "then": "go-on",
+         "lines": ["Only after the gates that ask you"]},
+        {"key": "none", "then": "go-on",
+         "lines": ["Not at all: the whole run in this session"]}
+      ]
+    },
+    {
+      "key": "startup-approver",
+      "stage": "startup",
+      "label": "Reply needed",
+      "lead": ["The approver answers each screen where the run asks for an",
+               "approval, and signs at the end. Each of those screens shows the",
+               "name again for you to confirm."],
+      "question": ["Who approves this run's gates and signs at the end?"],
+      "answer": {"then": "go-on",
+                 "lines": ["Answer as Name <email>."]}
+    },
+    {
+      "key": "startup-resume",
+      "stage": "startup",
+      "label": "Reply needed",
+      "question": ["A run of this package is not finished: {run}.",
+                   "Continue it, or open a new one?"],
+      "choices": [
+        {"key": "continue", "then": "resume",
+         "lines": ["Continue it."]},
+        {"key": "new-run", "then": "go-on",
+         "lines": ["Open a new run."]}
+      ]
+    },
+    {
+      "key": "approver-confirm",
+      "stage": "any",
+      "label": "Confirm",
+      "question": ["The approval at this gate will be recorded as {approver}."],
+      "choices": [
+        {"key": "right", "then": "go-on",
+         "lines": ["That is right."]},
+        {"key": "someone-else", "then": "name-approver",
+         "lines": ["Someone else is approving. Say who, as Name <email>."]}
+      ]
+    },
+    {
+      "key": "scope-item-propose",
+      "stage": "scope",
+      "label": "Confirm",
+      "question": ["Is the proposed line for {item} above right?"],
+      "choices": [
+        {"key": "right", "then": "write-and-report",
+         "lines": ["It is right. Write it into the declaration."]},
+        {"key": "differs", "then": "propose-rewrite",
+         "lines": ["Something differs. Say what it should be."]}
+      ]
+    },
+    {
+      "key": "scope-item-rewrite",
+      "stage": "scope",
+      "label": "Confirm",
+      "question": ["The declaration file has not been touched yet.",
+                   "Is the rewritten line for {item} above right?"],
+      "choices": [
+        {"key": "right", "then": "write-and-report",
+         "lines": ["It is right. Write it into the declaration."]},
+        {"key": "differs", "then": "propose-rewrite",
+         "lines": ["It still differs. Say what it should be."]}
+      ]
+    },
+    {
+      "key": "scope-approve",
+      "stage": "scope",
+      "label": "Approve",
+      "question": ["Every item of the declaration has been confirmed. Approve the",
+                   "declaration as written, so the run goes on to fetch the source?"],
+      "choices": [
+        {"key": "approve", "then": "go-on",
+         "lines": ["Approve it."]},
+        {"key": "change-an-item", "then": "back-to-screen",
+         "lines": ["Not yet: an item has to change. Say which, and its screen goes up",
+                   "again."]}
+      ]
+    },
+    {
+      "key": "conclusion-cell",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "question": ["Which license does {files} carry?",
+                   "",
+                   "Use AND when the file must meet both licenses (for example",
+                   "Zlib AND Info-ZIP), and OR when either one may be chosen (for",
+                   "example Apache-2.0 OR MIT)."],
+      "candidates": {
+        "from": "the licenses stage 7's machine record holds for the files on screen: the expressions of their evidence (detections, declarations, inheritance) and of their candidates, in the record's order, each once, NOASSERTION and NONE left out (render_gate_screen.py --run --path reads them). One choice each; with two or more, one choice joining them all with AND and one joining them all with OR. None of them is marked as advised: a choice marked as advised tends to be approved as it stands, and a proposal can leave out a license the file carries (Zlib, in a file that carries Zlib AND Info-ZIP).",
+        "each": {"then": "check-name",
+                 "lines": ["{candidate}"]},
+        "all-and": {"then": "check-name",
+                    "lines": ["{expression}",
+                              "(all of them apply)"]},
+        "all-or": {"then": "check-name",
+                   "lines": ["{expression}",
+                             "(any one of them may be chosen)"]}
+      },
+      "choices": [
+        {"key": "write-another", "then": "check-name",
+         "lines": ["Write another expression, or NONE when it carries no license.",
+                   "Say which."]}
+      ]
+    },
+    {
+      "key": "conclusion-name-align",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "options": ["align-to-list", "write-another-name"],
+      "question": ["How is the license name {typed} to be written for {files}?"],
+      "choices": [
+        {"key": "align-to-list", "then": "go-on",
+         "lines": ["Record it as the list writes it: {suggested}."]},
+        {"key": "write-another-name", "then": "check-name",
+         "lines": ["Write another name. Say which."]}
+      ]
+    },
+    {
+      "key": "conclusion-name-outside",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "options": ["record-outside-list", "write-another-name"],
+      "question": ["How is the license name {typed} to be written for {files}?"],
+      "choices": [
+        {"key": "record-outside-list", "then": "go-on",
+         "lines": ["Record {typed} as a license outside the list."]},
+        {"key": "write-another-name", "then": "check-name",
+         "lines": ["Write another name. Say which."]}
+      ]
+    },
+    {
+      "key": "conclusion-name-another",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "options": ["write-another-name"],
+      "question": ["How is the license name {typed} to be written for {files}?"],
+      "choices": [
+        {"key": "write-another-name", "then": "check-name",
+         "lines": ["Write another name. Say which."]}
+      ]
+    },
+    {
+      "key": "conclusion-unit-holds",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "question": ["{files} is answered {typed}, but {unit}, which it is built into,",
+                   "concludes {unit-license}, which leaves out {missing}.",
+                   "Which answer is to change?"],
+      "choices": [
+        {"key": "answer-file-again", "then": "check-name",
+         "lines": ["The answer for {files}: say which license it carries."]},
+        {"key": "answer-unit-again", "then": "check-name",
+         "lines": ["The license of {unit}: say it, with {missing} in it."]},
+        {"key": "close", "then": "close-unsigned",
+         "lines": ["Neither: close the run without signing."]}
+      ]
+    },
+    {
+      "key": "conclusion-unit-extras",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "question": ["{unit} concludes {unit-license}, with {extra} in it because the scanner",
+                   "read it in {files}. That file is answered {typed}, and no file built",
+                   "into {unit} is answered with {extra}. Which answer is to change?"],
+      "choices": [
+        {"key": "answer-file-again", "then": "check-name",
+         "lines": ["The answer for {files}: say which license it carries."]},
+        {"key": "answer-unit-again", "then": "check-name",
+         "lines": ["The license of {unit}: say it, without {extra}."]},
+        {"key": "close", "then": "close-unsigned",
+         "lines": ["Neither: close the run without signing."]}
+      ]
+    },
+    {
+      "key": "conclusion-text-source",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "question": ["{answered-by} is answered with {license}. Stage 9 report would copy",
+                   "the text of {license} from {files}, which this gate has not asked",
+                   "about: it is not built into a unit you provide. What is it licensed under?"],
+      "choices": [
+        {"key": "answer-text-file", "then": "check-name",
+         "lines": ["The license of {files}: say it."]},
+        {"key": "answer-again", "then": "check-name",
+         "lines": ["The answer {license} for {answered-by} is wrong: say it again."]},
+        {"key": "close", "then": "close-unsigned",
+         "lines": ["Neither: close the run without signing."]}
+      ]
+    },
+    {
+      "key": "conclusion-settled-approve",
+      "stage": "conclusion",
+      "label": "Approve",
+      "question": ["Approve the {count} files counted above as one approval?"],
+      "choices": [
+        {"key": "approve", "then": "go-on",
+         "lines": ["Approve them."]},
+        {"key": "sample-wrong", "then": "sample-wrong",
+         "lines": ["A sampled file is wrong. Say which."]}
+      ]
+    },
+    {
+      "key": "conclusion-exception",
+      "stage": "conclusion",
+      "label": "Reply needed",
+      "question": ["How is the carried exception above settled?"],
+      "choices": [
+        {"key": "resolved", "then": "go-on",
+         "lines": ["Resolved: its cause is gone and the value is settled."]},
+        {"key": "accepted", "then": "go-on",
+         "lines": ["Accepted: it is tolerated and stays in the record."]},
+        {"key": "rejected", "then": "send-back", "stage": "raised-by",
+         "lines": ["Rejected: the run goes again from the stage that raised it. Say",
+                   "why."]}
+      ]
+    },
+    {
+      "key": "wording-file",
+      "stage": "any",
+      "label": "Reply needed",
+      "question": ["Open {path}, change what you want to change, save it, and reply",
+                   "\"confirmed\"."],
+      "answer": {"then": "place-wording",
+                 "lines": ["Saving it unchanged is a confirmation too. A text you leave as it",
+                           "is goes into the records as the run's draft that you confirmed,",
+                           "and that is enough. Name a text on the file's my_own_words line",
+                           "only if its words came from you: you gave the words, or told the",
+                           "run what the text is to say, and the run typed it in. A text the",
+                           "run wrote to record what happened, such as one that retells a",
+                           "question you asked and the answer you were given, is the run's;",
+                           "to put your own words on record, change it in the file."]}
+    },
+    {
+      "key": "assessment-premise",
+      "stage": "assessment",
+      "label": "Confirm",
+      "question": ["Do the six values above describe how you use and provide the package?"],
+      "choices": [
+        {"key": "as-declared", "then": "go-on",
+         "lines": ["They are as declared. Go on to the obligations of each unit you provide."]},
+        {"key": "differs", "then": "send-back", "stage": "scope",
+         "lines": ["Something differs. Say what; the declaration is corrected and the",
+                   "run goes again from the scope."]}
+      ]
+    },
+    {
+      "key": "assessment-item-license-open",
+      "stage": "assessment",
+      "label": "Reply needed",
+      "reasons": ["noassertion", "unresolved-or"],
+      "question": ["How is {item} to be settled?"],
+      "choices": [
+        {"key": "back-to-conclusion", "then": "send-back", "stage": "conclusion",
+         "lines": ["Send it back to the license conclusions, to answer the license or",
+                   "choose a side there."]}
+      ]
+    },
+    {
+      "key": "assessment-item-no-obligations",
+      "stage": "assessment",
+      "label": "Reply needed",
+      "reasons": ["missing-from-obligation-db"],
+      "question": ["How is {item} to be settled?"],
+      "choices": [
+        {"key": "back-to-conclusion", "then": "send-back", "stage": "conclusion",
+         "lines": ["Send it back to the license conclusions: the concluded license is",
+                   "wrong."]},
+        {"key": "accept", "then": "go-on",
+         "lines": ["Accept it: it goes on with no obligations assessed for that license."]}
+      ]
+    },
+    {
+      "key": "assessment-item-combination",
+      "stage": "assessment",
+      "label": "Reply needed",
+      "reasons": ["incompatible-licenses", "license-propagation", "compatibility-uncertain"],
+      "question": ["How is {item} to be settled?"],
+      "choices": [
+        {"key": "back-to-scope", "then": "send-back", "stage": "scope",
+         "lines": ["Send it back to the scope declaration: it holds files you do not",
+                   "provide."]},
+        {"key": "back-to-conclusion", "then": "send-back", "stage": "conclusion",
+         "lines": ["Send it back to the license conclusions: a concluded license is",
+                   "wrong."]},
+        {"key": "accept", "then": "go-on",
+         "lines": ["Accept it: as intended, or settled by someone you name, with the",
+                   "URL of their issue or document."]}
+      ]
+    },
+    {
+      "key": "assessment-item-usage-unknown",
+      "stage": "assessment",
+      "label": "Reply needed",
+      "reasons": ["usage-unknown"],
+      "question": ["How is {item} to be settled?"],
+      "choices": [
+        {"key": "back-to-scope", "then": "send-back", "stage": "scope",
+         "lines": ["Send it back to the scope declaration, to declare the value."]},
+        {"key": "accept", "then": "go-on",
+         "lines": ["Accept it: an obligation only that value would select stays unfired."]}
+      ]
+    },
+    {
+      "key": "assessment-approve",
+      "stage": "assessment",
+      "label": "Approve",
+      "question": ["Approve the assessment above, so the run goes on to build what the",
+                   "recipient is handed?"],
+      "choices": [
+        {"key": "approve", "then": "go-on",
+         "lines": ["Approve it."]},
+        {"key": "change-an-item", "then": "back-to-screen",
+         "lines": ["Not yet: an item's answer has to change. Say which, and its screen",
+                   "goes up again."]},
+        {"key": "close", "then": "close-unsigned",
+         "lines": ["Do not go on: close the run without signing."]}
+      ]
+    },
+    {
+      "key": "report-heading",
+      "stage": "report",
+      "label": "Confirm",
+      "question": ["Which heading is the attribution file to carry?"],
+      "offers": {
+        "from": "the plan's heading row (stages/report-plan.json), its options in the plan's order: the one the plan takes when nothing is changed first, and the choice to write another (render_gate_screen.py --run reads them). The heading is the person's to decide, so no choice asks a reason.",
+        "after": 0,
+        "pick": "one",
+        "kinds": {
+          "name": {"then": "go-on",
+                   "lines": ["The name alone: {heading}"]},
+          "name-version": {"then": "go-on",
+                           "lines": ["The name and the version: {heading}"]},
+          "written": {"then": "ask-heading",
+                      "lines": ["Another heading, written as it should read"]}
+        }
+      }
+    },
+    {
+      "key": "report-group",
+      "stage": "report",
+      "label": "Confirm",
+      "question": ["What is the attribution file to say for {group}?"],
+      "choices": [
+        {"key": "as-shown", "then": "go-on",
+         "lines": ["What is shown above."]},
+        {"key": "change", "then": "show-changes",
+         "lines": ["Change it: the changes it allows come next."]}
+      ]
+    },
+    {
+      "key": "report-group-change",
+      "stage": "report",
+      "label": "Confirm",
+      "question": ["Which changes are to be made for {group}?", "{together}"],
+      "offers": {
+        "from": "the plan's rows of the group (stages/report-plan.json), in the plan's order, and the package documents that follow the group's text. There is one choice for each option a row offers besides the one the plan takes; an option that cannot be chosen is left out. Then come adding a line, taking a notice out when the plan puts one in, sending the run back to the license conclusions, and going back (render_gate_screen.py --run --group reads them). Sending the run back is the choice for a line in a file stage 7 concluded as another license, or as NONE: such a line is not added here, and the conclusion is answered again. A file is named from the package's top directory.",
+        "after": 0,
+        "pick": "any",
+        "kinds": {
+          "text": {"then": "ask-reason",
+                   "lines": ["Take the license's full text from {path}, lines {lines}"],
+                   "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "exception-text": {"then": "ask-reason",
+                             "lines": ["Take the exception's text from {path}, lines {lines}"],
+                             "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "notice-in": {"then": "ask-reason",
+                        "lines": ["Put in the notice at {where}, as well"],
+                        "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "spelling": {"then": "ask-reason",
+                       "lines": ["Write the notice as it is spelt at {where}"],
+                       "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "rights-holder": {"then": "ask-reason",
+                            "lines": ["Treat the name at {where}, as a rights holder"],
+                            "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "document-in": {"then": "ask-reason",
+                          "lines": ["Put in {name} whole, after the license's text"],
+                          "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "document-out": {"then": "ask-reason",
+                           "lines": ["Leave out {name}"],
+                           "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "add-line": {"then": "ask-place-and-reason",
+                       "lines": ["Add a line from a file concluded as {group}: name the file",
+                                 "and the line"],
+                       "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "take-out": {"then": "ask-place-and-reason",
+                       "lines": ["Take out a notice shown above: name the file and the line",
+                                 "it was read at"],
+                       "note": ["For each change chosen, the reason is asked next, in one sentence."]},
+          "back-to-conclusion": {"then": "send-back", "stage": "conclusion", "alone": true,
+                                 "lines": ["Send it back to the license conclusions: a file's concluded",
+                                           "license is wrong (chosen alone)"]},
+          "back": {"then": "back-to-screen", "alone": true,
+                   "lines": ["Go back: keep the excerpt shown above as it is (chosen alone)"]}
+        }
+      }
+    },
+    {
+      "key": "report-plan-approve",
+      "stage": "report",
+      "label": "Approve",
+      "question": ["May the build go ahead with this plan, with the changes said above?"],
+      "choices": [
+        {"key": "approve", "then": "go-on",
+         "lines": ["Approve it. Build the deliverables."]}
+      ],
+      "offers": {
+        "from": "the plan (stages/report-plan.json). First come the package documents at the top of the package, one choice for each option besides the one the plan takes. Then comes one choice to go back to each screen of this stop (render_gate_screen.py --run reads them). Those screens are the heading, each screen that asked how a file reads (only the encoding rows something put in waits on, by encoding_waits.py), and each group in the order the groups are put up.",
+        "after": 1,
+        "pick": "any",
+        "kinds": {
+          "top-document-in": {"then": "ask-reason",
+                              "lines": ["Put in {name} whole, after the heading"],
+                              "note": ["The changes to the documents may be chosen together; the reason for",
+                                     "each is asked next, in one sentence."]},
+          "top-document-out": {"then": "ask-reason",
+                               "lines": ["Leave out {name}"],
+                               "note": ["The changes to the documents may be chosen together; the reason for",
+                                     "each is asked next, in one sentence."]},
+          "back-to-heading": {"then": "back-to-screen", "alone": true,
+                              "lines": ["Not yet: go back to the heading"],
+                              "note": ["Going back to a screen is chosen alone; this screen comes up again",
+                                     "after it."]},
+          "back-to-reading": {"then": "back-to-screen", "alone": true,
+                              "lines": ["Not yet: go back to how {path} reads"],
+                              "note": ["Going back to a screen is chosen alone; this screen comes up again",
+                                     "after it."]},
+          "back-to-group": {"then": "back-to-screen", "alone": true,
+                            "lines": ["Not yet: go back to what the attribution file says for",
+                                      "{group}"],
+                            "note": ["Going back to a screen is chosen alone; this screen comes up again",
+                                     "after it."]}
+        }
+      }
+    },
+    {
+      "key": "report-built-approve",
+      "stage": "report",
+      "label": "Approve",
+      "question": ["Do you accept what was built?"],
+      "choices": [
+        {"key": "accept", "then": "go-on",
+         "lines": ["Accept it."]},
+        {"key": "decide-again", "then": "decide-again",
+         "lines": ["Decide again: back to the first stop's screens, then build again."]},
+        {"key": "stop", "then": "close-unsigned",
+         "lines": ["Stop the run: close it without signing."]}
+      ]
+    },
+    {
+      "key": "verification-five-values",
+      "stage": "verification",
+      "label": "Reply needed",
+      "question": ["Do all five values above describe how you use and provide the package?"],
+      "choices": [
+        {"key": "all-five-describe-the-product", "then": "go-on",
+         "lines": ["All five match how you use and provide it."]},
+        {"key": "differs", "then": "send-back", "stage": "scope",
+         "lines": ["Something differs. Say which, by number; the declaration is",
+                   "corrected and the run goes again from the scope."]}
+      ]
+    },
+    {
+      "key": "verification-check",
+      "stage": "verification",
+      "label": "Confirm",
+      "question": ["Is {check} above as the earlier gate recorded it?"],
+      "choices": [
+        {"key": "as-recorded", "then": "go-on",
+         "lines": ["It is. The signature rests on it as shown."]},
+        {"key": "differs", "then": "send-back", "stage": "named-on-screen",
+         "lines": ["It is not. Say what differs; the run goes again from {stage}."]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation
+
+# The pin of the toolchain image: the one place its identity
+# is declared. Read by skills/utadoli/scripts/preflight.py,
+# containers/build.sh and containers/run.sh, so the value cannot drift between
+# them.
+#
+#   image    the tag the image is built under and looked up by
+#   arg      a build argument: build.sh passes each to the Dockerfile, which has
+#            no defaults of its own. Together with the lock files beside the
+#            Dockerfile, these fix every input of the build.
+#   expect   a line the image has to carry in /opt/toolchain-versions.txt
+#            (`key: value` there). preflight.py checks these lines only; the
+#            image records the base and the snapshot it was built from, so the
+#            args are checked through their expect lines.
+#
+# Whoever runs the pipeline builds the image. Two builds are not the same bytes,
+# so the pin does not name an image ID: it names the versions that make up the
+# toolchain, and an image matches when it carries every one of them. The three
+# *_packages values are SHA-256 digests of the full package lists the image keeps
+# in /opt/toolchain-packages/ (Debian packages, the ScanCode venv, the helper
+# venv), so a different version of any package in the set shows.
+#
+# The values change only with a new release of the plugin (containers/README.md,
+# "When the versions change").
+image utadoli:dev
+arg UBUNTU_BASE ubuntu:noble-20261120.1@sha256:270ed5203fb579a92ab056b33387b0e9ad8ab82fe3ffdeee6b60984a245918fb
+arg APT_SNAPSHOT 20261127T000000Z
+arg ESSTRA_REF v0.6.0
+expect ubuntu 24.04
+expect platform linux/amd64
+expect ubuntu_base ubuntu:noble-20261120.1@sha256:270ed5203fb579a92ab056b33387b0e9ad8ab82fe3ffdeee6b60984a245918fb
+expect apt_snapshot 20261127T000000Z
+expect debian_packages sha256:e95eeb1d223fd4b12be4498a346874e57d394da001bee768714179feed080b77
+expect scancode_packages sha256:250c6703df30010113ed46d43170f6e409552bc2d834bacead5f689fd8c23fea
+expect helper_packages sha256:cc8568fc957749f3c5b050140d04a275eed4565e45b577483684c79f50194957
+expect gcc 13
+expect esstra_commit 96e9b127a18efcb95a1522b79d0398bfbe828537
+expect scancode ScanCode version: 32.5.0
+expect python Python 3.12.3
+expect jsonschema 4.26.0
+expect referencing 0.37.0
+expect pyyaml 6.0.4
+expect spdx-tools 0.8.5
+expect cyclonedx-python-lib 11.13.0
+expect requests 2.34.2
+expect packageurl-python 0.17.6

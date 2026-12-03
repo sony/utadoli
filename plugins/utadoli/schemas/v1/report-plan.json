@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/report-plan.json",
+  "title": "report-plan",
+  "description": "The plan stage 9 report puts to the person before it builds anything: one row per thing the attribution file will carry. Those things are the file's heading, each identifier's full text, each copyright notice, each name the rules do not treat as a rights holder. Each row gives where the thing comes from, where it lands, the option the rules chose, and the options the person may choose instead. The script makes the plan from the same inputs as the build, deterministically, and the build makes it again and refuses when the two differ. Placed at stages/report-plan.json. What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThe person's approval and choices are not here: they are in overrides/report.json, which names this file by content hash. attribution_groups is the record's own shape (report-result.json), built with the rules' defaults, so the excerpt block quotes the plan's notices the way it quotes the record's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "based_on", "package", "rows", "attribution_groups"],
+  "properties": {
+    "schema_version": { "type": "string", "description": "Schema version (per file)." },
+    "based_on": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash"],
+      "description": "Reference to the conclusion (conclusion-result.json) the plan was made from.",
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the conclusion." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "description": "The OSS name and version, read by the script from the declaration (distribution-scope.yaml).",
+      "properties": {
+        "name": { "type": "string", "description": "OSS name (e.g. zlib)." },
+        "version": { "type": "string", "description": "OSS version (e.g. 1.3)." }
+      }
+    },
+    "rows": {
+      "type": "array",
+      "description": "The rows, in the order the attribution file is written: the heading, then per identifier its full text, its copyright notices and its names.",
+      "items": { "$ref": "#/$defs/row" }
+    },
+    "attribution_groups": {
+      "type": "array",
+      "description": "The attribution groups as the rules' defaults build them (the shape of report-result.json's groups).",
+      "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/report-result.json#/$defs/attributionGroup" }
+    }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "lands_in", "decided_by", "rule", "default", "options"],
+      "properties": {
+        "id": { "type": "string", "description": "The row's id, which a choice in overrides/report.json names: heading, license-text:<id>, exception-text:<id>, encoding:<path>, notice:<id>:<n>, notice:<id>:<n>:spelling, author:<id>:<n>, add-line:<id>. The numbers follow the order the files are read, so they do not move when another row's choice changes." },
+        "kind": { "type": "string", "enum": ["heading", "license-text", "exception-text", "file-encoding", "copyright-notice", "notice-spelling", "author-line", "added-line", "legal-document"], "description": "added-line = one per group: lines the person names (file and line) in a file concluded as the group's licence (files), put in with the notices. The tool reads those lines from the file, so no upstream text passes through the orchestrator (default none, option lines). exception-text = the text of the exception of an `A WITH B` that no file carries whole as one match, searched apart from the licence's text and chosen as a license-text row is. The exception's text comes after the licence's text in the attribution file. file-encoding = a file not in UTF-8 that a full text the person can choose, or a document put in whole, hands bytes over from. The person says which encoding the file is written in (decided_by person, no default), and the text waiting on the file is not built until they do. legal-document = an independent legal or attribution document of the package, not source, at any depth (a NOTICE, a PATENTS, an AUTHORS, the licence file of a bundled part). Such a document is one the scanner classified as a legal file (is_legal, with --classify) or one interpretation found to be mainly licence text or mainly a list of authors (roles license and author). A file that only carries a licence, a copyright notice or an author line (a README, a build file, a manual page) is not one. Nor is a file the scanner names a community file by its name alone (a ChangeLog). A file a license-text row offers in any form (the whole text, a passage, the declaring lines) is not one either, as that row settles how the file goes in. A document below the top directory is one only when a file built into what ships is under its directory (ships_under true). Put in whole into the attribution file by default, or left out; the person confirms each and may change it, with a reason." },
+        "notice": { "type": "string", "description": "A notice-spelling row: the copyright-notice row whose spelling it chooses." },
+        "license_id": { "type": "string", "description": "The identifier of the attribution group the row belongs to (absent for the heading)." },
+        "part_id": { "type": "string", "description": "A license-text or exception-text row of an `A WITH B` searched as its two parts: the part the row's text is of (A on the license-text row, B on the exception-text row). The row lands in LICENSES/<part_id>.txt." },
+        "lands_in": { "type": "array", "items": { "type": "string" }, "description": "The deliverables the row is written into (paths relative to the run)." },
+        "ranks_passed_over": {
+          "type": "array",
+          "description": "A license-text row whose option is tier 4 or 5: the ranks that found no full text (and, at tier 5, no declaring line), and what each looked for.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tier_name", "why"],
+            "properties": {
+              "tier_name": { "type": "string" },
+              "why": { "type": "string", "description": "What was searched for and not found (the tool's own sentence)." }
+            }
+          }
+        },
+        "decided_by": { "type": "string", "enum": ["rule", "person"], "description": "rule = the rules settle the default and the person confirms it, and a change is a departure with the person's reason / person = the person decides: the rules cannot rank the candidates (file-encoding), or every option is one the plan prepared and none carries a duty to the recipient (the heading), so a change asks no reason." },
+        "rule": { "type": "string", "description": "One sentence: the rule that chose the default." },
+        "default": { "type": ["string", "null"], "description": "The id of the option the rule chose; null on a row the person decides (file-encoding), where the tool does not guess." },
+        "lines_not_in_utf8": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "A file-encoding row: the lines of the file, among those a full text hands over, whose bytes are not UTF-8. The person reads these lines in each encoding before choosing." },
+        "lines_read_differently": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "A file-encoding row: those of lines_not_in_utf8 whose characters are not the same in every reading the options give -- the lines the person is asked about. A file whose lines read the same in every encoding they can be read in has no row: it is read in that reading, and the record says so (license_text.read_as[].chosen_by rule)." },
+        "why_left_out": { "type": "string", "description": "Why a notice, an author line naming a holder, or a package document is left out by default." },
+        "statement": { "type": "string", "description": "A copyright notice's original text (upstream text)." },
+        "holder": { "type": ["string", "null"], "description": "The rights holder the scan extracted from that notice (upstream text)." },
+        "name": { "type": "string", "description": "A name in an author line (upstream text); a legal-document row: the file's path relative to the package's top directory (third_party/b/NOTICE.txt for one below it), for the screens; the attribution file does not carry it." },
+        "roles": { "type": "array", "items": { "enum": ["license", "copyright", "author", "patent"] }, "description": "A legal-document row: the file's roles as interpretation decided them by content." },
+        "carries": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["licenses", "copyrights", "authors"],
+          "description": "A legal-document row: how many licence detections, copyright notices and author lines the scan found in the file (what the scan found in it; carrying one does not make a file a candidate).",
+          "properties": {
+            "licenses": { "type": "integer", "minimum": 0 },
+            "copyrights": { "type": "integer", "minimum": 0 },
+            "authors": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "scanner_legal": { "type": "boolean", "description": "A legal-document row: whether the scanner classified the file as a legal file (is_legal). False when the scan ran without --classify." },
+        "scanner_community": { "type": "boolean", "description": "A legal-document row: whether the scanner classified the file as a community file (is_community: AUTHORS, CHANGELOG, CONTRIBUTING and the like). Being one does not make a file a candidate: the scanner reads only the name. False when the scan ran without --classify." },
+        "placed_after": { "type": "string", "pattern": "^(heading|license-text:.+)$", "description": "A legal-document row: the part of the attribution file the document follows when it is put in, which is also the screen it is shown on. heading = a document at the top of the package: it covers everything that is provided, as the licence document there does, so it comes right after the heading, before the groups (the first screen of the plan lists it). license-text:<id> = a document below the top: it follows the text of the group most of whose provided files are under its directory (the earlier group in the plan on a tie), and is shown on that group's screen. Absent when no group has a provided file under its directory: put in, it comes after all the groups. No file name is written above a document in the attribution file." },
+        "ships_under": { "type": "boolean", "const": true, "description": "A legal-document row below the package's top directory, and only there: a file built into what is provided is under the document's directory. Always true: a document with no such file under it is the document of a part this delivery does not carry, and is no row." },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "An added-line row: the files concluded as the group's licence, the ones a line may be added from (paths relative to the run; the person names them from the package's top directory)." },
+        "path": { "type": "string", "description": "The file an author line is in; a file-encoding or legal-document row: the file." },
+        "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+        "location": { "type": "string", "description": "Start line-end line of an author line." },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "https://sony.github.io/utadoli/schemas/v1/report-result.json#/$defs/provenance" },
+          "description": "Every file carrying a notice."
+        },
+        "transforms": { "$ref": "https://sony.github.io/utadoli/schemas/v1/report-result.json#/$defs/transforms", "description": "A notice or an author line: what the tool changes in the upstream text before it reaches the recipient." },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "description": "What the row can be. A row with one option is shown and cannot be changed.",
+          "items": { "$ref": "#/$defs/option" }
+        }
+      }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "selectable"],
+      "properties": {
+        "id": { "type": "string", "description": "The option's id: for a full text, the path of the file it comes from (declaration-lines at tier 4, nothing-in-the-package at tier 5); otherwise name, name-version, written (the person writes the heading; it has no value here), include, leave-out, spelling:<n>, not-a-rights-holder, rights-holder, none and lines (an added-line row: nothing added / the lines the person names)." },
+        "selectable": { "type": "boolean", "description": "Whether the person may choose it." },
+        "why_not_selectable": { "type": "string", "description": "Why it cannot be chosen." },
+        "read_in": { "type": "array", "items": { "type": "string" }, "description": "A file-encoding option: the encodings that read the row's lines this way (the id is the first of them). Encodings that give the same characters are one option, since choosing between them changes nothing." },
+        "value": { "type": "string", "description": "A heading option: the heading as it would be written." },
+        "path": { "type": "string", "description": "A full-text option: the file the text comes from." },
+        "tier": { "type": "integer", "enum": [1, 2, 3, 4, 5], "description": "A full-text option: 1 = licence document (whole file) / 2 = other prose (matched range) / 3 = source header comment (matched range, comment marker lifted). Tier 4 = no file carries the full text, so the lines declaring the licence stand in its place (the option id is declaration-lines, and it is the only option). Tier 5 = no file carries the full text or a line declaring the licence, so nothing stands in its place (the option id is nothing-in-the-package, it has no path, and it is the only option). For tier 5 the row lands in no deliverable." },
+        "tier_name": { "type": "string" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "declarations": {
+          "type": "array",
+          "minItems": 1,
+          "description": "A tier 4 option: every line declaring the licence, in the order read. Their wording is in attribution_groups[].license_text.declaration_lines.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "start_line", "end_line"],
+            "properties": {
+              "path": { "type": "string" },
+              "start_line": { "type": "integer", "minimum": 1 },
+              "end_line": { "type": "integer", "minimum": 1 },
+              "person_answer": { "type": "string", "description": "Present when these are the lines a person answered on: the stage 7 conclusion file cell (its id) where the person gave this licence for a file in which the scanner read no line as this licence. Optional field." }
+            }
+          }
+        },
+        "needs_encoding": { "type": "array", "items": { "type": "string" }, "description": "A full-text option handing over bytes that are not UTF-8: the file-encoding rows it waits on. Building it without a choice on each is refused." },
+        "statement": { "type": "string", "description": "A notice-spelling option: the spelling (upstream text)." },
+        "copyright_lines_in_text": { "type": "integer", "minimum": 0, "description": "A full-text option: how many of the text's lines carry the word copyright." },
+        "transforms": { "$ref": "https://sony.github.io/utadoli/schemas/v1/report-result.json#/$defs/transforms", "description": "A full-text option: what the tool changes in the text if it is chosen." }
+      }
+    }
+  }
+}

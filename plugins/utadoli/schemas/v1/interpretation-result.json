@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sony.github.io/utadoli/schemas/v1/interpretation-result.json",
+  "title": "interpretation-result",
+  "description": "Output of the interpretation stage (stage 5). Normalizes scan's raw detections and the declarations from the dispatcher and from files into a form that later stages can compare. It does not choose values (choosing within an OR and composing expressions is conclusion's job; raising the granularity and taking the union is aggregation's). What the terms and values mean in practice is held in glossary.md, the glossary at the root of the shipped set (the one place to look).",
+  "$comment": "SPDX-FileCopyrightText: Copyright 2026 Sony Group Corporation\nSPDX-License-Identifier: MIT\n\nThree top-level parts: file_findings (normalized detections + role flags for every scanned file) / declarations (self-declarations) / units (three levels: distribution unit -> binaries -> involved_files). The binary-to-license correspondence table is represented by joining involved_files to file_findings on content_hash (not embedded under a separate key). What it encodes: stage responsibility boundaries, markers classified by their nature, role flags, build-environment as a fact + its provider, trace_status, scope resolution, declarations as secondary evidence, and the nature of a match (match_type; an optional field). scancodeBlock holds the scanner's four license-classification fields (category, is_unknown, is_generic, licensedb_url) as optional fields. For scan results without the three fields, it falls back to a fixed set of known scanner keys. The $id is an identifier, not a download location: nothing fetches it. validate.py retrieves this file from the local schemas/v1 and resolves the full-URL $ref to common-defs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "file_findings", "declarations", "units"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Schema version (per file)."
+    },
+    "file_findings": {
+      "type": "array",
+      "description": "Normalized license and copyright detections and role flags for every scanned file. All of them, whether provided or not (narrowing to what you provide happens on the units side).",
+      "items": { "$ref": "#/$defs/fileFinding" }
+    },
+    "declarations": {
+      "type": "array",
+      "description": "Normalized records of self-declarations (license documents such as LICENSE, manifests, tags at the top of files, README). Rank 1 in conclusion's decision order. Kept separately from detections because they are a different kind of evidence.",
+      "items": { "$ref": "#/$defs/declaration" }
+    },
+    "units": {
+      "type": "array",
+      "description": "Composition per distribution unit. Each unit holds its actual binaries (binaries), and each binary holds, by reference, the files that make it up (involved_files). The license union is not formed here (that is aggregation's job).",
+      "items": { "$ref": "#/$defs/unit" }
+    },
+    "carried_exceptions": {
+      "type": "array",
+      "description": "References to the exceptions carried to the manual-approval gate (derived deterministically from this stage's records). At this stage four things become exceptions: a marker that is unknown or unresolved-reference, a declaration with status: conflict, a role mismatch, and a degraded trace_status (Gate in the stage 5 SKILL.md). The spelling of id is owned by a single builder, the orchestrator's scripts/exception_id.py. Same shape as the ledger gate's carried_exceptions (schemas/v1/manifest.json); the orchestrator copies it as is into the needs-review entry (exception_count is this count). Optional.",
+      "items": { "$ref": "#/$defs/carriedException" }
+    }
+  },
+  "$defs": {
+    "carriedException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "description": "One carried exception. This stage's records are authoritative for the exception itself; this holds only the reference (same shape as gate.carried_exceptions in the ledger manifest.json).",
+      "properties": {
+        "ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "content_hash", "id"],
+          "properties": {
+            "path": { "type": "string", "description": "Relative path of the evidence file." },
+            "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
+            "id": { "type": "string", "description": "Stable exception id derived from content (stage + location + kind). The human gate's resolutions correspond to it 1:1 via ref_id." }
+          }
+        }
+      }
+    },
+    "fileFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash", "roles", "licenses", "copyrights"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative path of the file." },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of this file. involved_files in units joins on this value."
+        },
+        "roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["license", "copyright", "author", "patent"] },
+          "description": "Role as a legal document (decided by content; the name is only a weak hint). Empty for ordinary source. license = a document that mainly carries full license text / copyright = a non-source document carrying copyright or author information / author = a document that only lists authors / patent = a document carrying a patent grant."
+        },
+        "licenses": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/licenseFinding" },
+          "description": "Normalized license detections (per match; not merged)."
+        },
+        "copyrights": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/copyrightFinding" },
+          "description": "Copyright detections (carried over from scan as is)."
+        }
+      }
+    },
+    "licenseFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "raw", "kind", "scanner", "location"],
+      "properties": {
+        "expression": {
+          "description": "Normalized SPDX expression (scancode's SPDX is adopted as is = nothing is invented; it may contain official IDs, LicenseRef-scancode-*, and AND/OR/WITH). null for a marker (kind=marker).",
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+            { "type": "null" }
+          ]
+        },
+        "raw": { "type": "string", "description": "The scanner's raw license key (for example: zlib, warranty-disclaimer)." },
+        "kind": { "enum": ["detection", "marker"], "description": "detection = a genuine license detection / marker = a non-license signal that needs interpreting." },
+        "marker_category": {
+          "enum": ["unknown", "unresolved-reference", "not-a-license", "or-signal"],
+          "description": "Nature of the marker (only when kind=marker). unknown = cannot be identified / unresolved-reference = an unresolved reference / not-a-license = a non-license clause such as a disclaimer / or-signal = a signal of an OR choice. conclusion derives the downstream effect (turning into NOASSERTION, exclusion, OR composition) from the nature."
+        },
+        "scanner": { "type": "string", "description": "The scanner that detected it (for example: scancode)." },
+        "location": { "$ref": "#/$defs/location" },
+        "match_type": {
+          "enum": ["license-text", "license-notice", "license-reference", "license-tag", "license-intro", "license-clue", "unknown"],
+          "description": "Nature of the match. An exclusive, direct mapping of the scanner's rule nature flags (scan layer 2): license-text (full text) / license-notice (notice) / license-reference (reference) / license-tag (structured tag) / license-intro (preamble) / license-clue (clue). unknown when the flags are not available. Input to conclusion's rank 2 \"high-confidence detection\" decision (category 2 = license-text or license-notice, and match_coverage=100, and no resolved_from). Optional (absent in old data)."
+        },
+        "resolved_from": {
+          "type": "string",
+          "description": "For a detection where the scanner resolved a reference internally and brought in the referenced text, the referenced path (copied when scan layer 2's from_file differs from the scanned file). A detection with this field is not the text of the scanned file itself (location is also the lines of the referenced file), so the confidence decision treats it as a reference. When absent, the match is in the scanned file's own text."
+        },
+        "scancode": { "$ref": "#/$defs/scancodeBlock" }
+      },
+      "if": { "properties": { "kind": { "const": "marker" } } },
+      "then": { "required": ["marker_category"] }
+    },
+    "copyrightFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "scanner", "location"],
+      "properties": {
+        "statement": { "type": "string", "description": "Original text of the copyright notice." },
+        "holder": { "type": "string", "description": "Copyright holder (when it could be extracted)." },
+        "scanner": { "type": "string" },
+        "location": { "$ref": "#/$defs/location" }
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_line", "end_line"],
+      "description": "Line range of the detection. Required so that copyrights and licenses can be re-associated by proximity. Which file the lines belong to depends on where the detection came from: for a detection with resolved_from, this line range belongs to the referenced file, not to the file at the path where the detection sits (the description of resolved_from says the same). So \"open path and show the lines in location\" can be wrong. How it is shown at the gate is set by the Gate section of the conclusion SKILL.md.",
+      "properties": {
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "scancodeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Scanner-specific clues carried over from scan (for the confidence decision in stage 7 conclusion). The match-nature fields and license_expression_spdx have the same shape as layer 2 of scan-result (the raw vocabulary is kept alongside the normalized match_type/resolved_from and expression). The scanner's four license-classification fields (category, is_unknown, is_generic, licensedb_url) also have the same shape; stage 5 interpretation uses them to interpret markers, and they also appear in what is presented at the human gate.",
+      "properties": {
+        "score": { "type": "number", "minimum": 0, "maximum": 100 },
+        "match_coverage": { "type": "number", "minimum": 0, "maximum": 100 },
+        "rule": { "type": "string" },
+        "matcher": { "type": "string" },
+        "license_expression_spdx": { "type": "string" },
+        "from_file": { "type": "string" },
+        "rule_relevance": { "type": "number", "minimum": 0, "maximum": 100 },
+        "matched_length": { "type": "integer", "minimum": 0 },
+        "is_license_text": { "type": "boolean" },
+        "is_license_notice": { "type": "boolean" },
+        "is_license_reference": { "type": "boolean" },
+        "is_license_tag": { "type": "boolean" },
+        "is_license_intro": { "type": "boolean" },
+        "is_license_clue": { "type": "boolean" },
+        "category": { "type": "string" },
+        "is_unknown": { "type": "boolean" },
+        "is_generic": { "type": "boolean" },
+        "licensedb_url": { "type": "string" },
+        "referenced_filenames": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+      }
+    },
+    "declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression", "raw", "source_kind", "scope", "provenance", "content_sha256", "status", "location"],
+      "properties": {
+        "expression": {
+          "description": "Normalized SPDX expression. null when it cannot be resolved.",
+          "anyOf": [
+            { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/licenseExpression" },
+            { "type": "null" }
+          ]
+        },
+        "raw": { "type": "string", "description": "Original text of the declaration (the raw string from the manifest, the raw key detected in LICENSE, etc.)." },
+        "source_kind": {
+          "enum": ["manifest", "license-file", "file-tag", "readme", "other-file"],
+          "description": "Kind of source of the declaration. Value manifest = the package manifest (from the dispatcher). Value license-file = a license document such as LICENSE (generated from a file with the license role); the files below its folder inherit it. Value file-tag = an SPDX-License-Identifier at the top of a file. Value readme = a declaration inside a README (not produced; a README's licence text is other-file). Value other-file = a licence text or notice in the own body of a file that is neither a licence document nor source (a README, a manual page, a document). An other-file declaration is recorded for what the file says, never inherited from, and never compared for a conflict. Where it disagrees with what the files beside it inherit, stage 7's gate asks about each of those files."
+        },
+        "scope": { "$ref": "#/$defs/scope" },
+        "provenance": {
+          "enum": ["upstream-author", "downstream-packager", "registry-metadata", "unknown"],
+          "description": "Who the declaration came from."
+        },
+        "content_sha256": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of the evidence file."
+        },
+        "status": {
+          "enum": ["mapped", "partially-mapped", "unmapped", "conflict"],
+          "description": "Resulting state of normalization. conflict = declarations disagree for the same scope (both are recorded rather than silently choosing one)."
+        },
+        "location": { "$ref": "#/$defs/declLocation" }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "description": "The range in which the declaration applies. Resolution to a granularity (the precedence of file x declared) is done by conclusion.",
+      "properties": {
+        "kind": { "enum": ["package", "unit", "subtree", "file"] },
+        "target": { "type": "string", "description": "The target when kind is unit/subtree/file (a path or glob). Omitted when package." }
+      }
+    },
+    "declLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "description": "Where the declaration came from (location within the file).",
+      "properties": {
+        "path": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[start line, end line]."
+        }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "binaries"],
+      "properties": {
+        "unit": { "type": "string", "description": "Distribution unit name from scope (for example: libz.so.1)." },
+        "binaries": { "type": "array", "items": { "$ref": "#/$defs/binary" } }
+      }
+    },
+    "binary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binary", "trace_status", "involved_files"],
+      "properties": {
+        "binary": { "type": "string", "description": "Path of the actual binary that trace output (for example: .build/zlib-1.3/libz.so.1.3)." },
+        "trace_status": {
+          "enum": ["traced", "off", "unable", "no-build"],
+          "description": "Carried over from the status in trace-result. A line traced by content (traced_by content-match) is traced whatever the build's status, because which file it is was read from its bytes, not from the instrumentation."
+        },
+        "traced_by": {
+          "enum": ["instrumentation", "content-match"],
+          "description": "Optional. Copied from trace-result's traced_by when present: content-match = an installed file that is byte for byte one upstream file (a script or a header installed as it is) or one captured file (a unit file the build wrote itself, such as zlib.pc), whose involved_files is that one file. Absent = traced by the instrumentation, or not traced."
+        },
+        "involved_files": { "type": "array", "items": { "$ref": "#/$defs/involvedFile" } }
+      }
+    },
+    "involvedFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content_hash", "origin", "detection_status"],
+      "description": "A file that makes up a provided binary (reference only; holds no license data itself and looks up file_findings by content_hash).",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Where the run keeps this file (the only spelling used to point at it across stages inside the run). For captured, it is replaced with the place the file was folded into in the materials partition (materials/build-generated/…), not the in-build location that stage 4 recorded. It is replaced because this spelling is the key that joins to path in file_findings: a single item left with its in-build spelling is missed by both of the consumers that look up the list of distribution units (a provided file is classified as not provided, and the copyright notice handed to the recipient goes missing). build_path holds the in-build location. A wrong spelling does no harm here and first breaks when stage 9 writes it into FileName of the embedded input, so it is stopped right after stage 4 (invariant I10)."
+        },
+        "build_path": {
+          "type": "string",
+          "description": "Optional. When origin=captured, the location the file had during the build (stage 4's involved_files[].path copied as is). This is the name written into what the recipient receives: where the run stores the file internally means nothing to the recipient, and this spelling shows that \"this file was generated during the build\". Past runs without this field remain valid as is."
+        },
+        "content_hash": {
+          "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash",
+          "description": "Content hash of this constituent file. file_findings is looked up by this value."
+        },
+        "origin": {
+          "enum": ["upstream", "build-environment", "captured"],
+          "description": "Origin (from trace-result). upstream/captured = the target package itself / build-environment = a file from another package."
+        },
+        "package": {
+          "type": "string",
+          "description": "The providing package when origin=build-environment."
+        },
+        "detection_status": {
+          "enum": ["detected", "no-detection", "not-scanned"],
+          "description": "Detection state in file_findings. detected = in file_findings, with detections / no-detection = in file_findings, with no detection (scanned but nothing found) / not-scanned = not in file_findings (not scanned: system headers from another package; a file of the package itself, origin upstream or captured, stops stage 6 aggregation instead -- captured build-generated files are incorporated into materials and scanned again)."
+        }
+      }
+    }
+  }
+}
