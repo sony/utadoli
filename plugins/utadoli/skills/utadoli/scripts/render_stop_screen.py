@@ -218,8 +218,11 @@ def prepare(run, names, sentences, n=None, plugin_json=None):
     cause = stop["cause"]
     made_by = stop.get("made_by")
     # None while a stop that named no stage has no fixed version to decide it;
-    # the block then says the decisions kept are undecided.
-    rerun = run_stop.rerun_from(stop)
+    # the block then says the decisions kept are undecided. None too for a
+    # failed call's stop whose stage was made after the call failed: nothing
+    # is re-made, and the screens say so (``as_made``).
+    rerun = run_stop.rerun_from(run, stop, manifest)
+    as_made = run_stop.keeps_as_made(run, stop, manifest)
     call = stop.get("call")
     if call:
         found_path, found_hash = stopped.call_place(run, stop)
@@ -259,9 +262,10 @@ def prepare(run, names, sentences, n=None, plugin_json=None):
     }
     gate = first_gate(rerun) if rerun else None
     values["gate"] = fill(sentences, f"gate.{gate}", {}) if gate else None
-    decisions = stopped.kept(manifest, stop)
+    decisions = stopped.kept(run, manifest, stop)
     values["kept"] = (", ".join(name(f"value.kept.{s}") for s in decisions)
                       if decisions else None)
+    values["as_made"] = as_made
     values["destination"] = fill(
         sentences, "destination.url" if destination else "destination.none", values)
     approved = stopped.approved(manifest)
@@ -301,6 +305,15 @@ def kept_row(approved, decisions):
     return "kept.none.again" if approved else "kept.none"
 
 
+def rerun_lines(said, rerun, as_made):
+    """The line under "What happens to your decisions" that says what going on
+    makes again: from which stage, or -- for a failed call's stage made after
+    the call failed -- nothing."""
+    if as_made:
+        return [said("rerun.none")]
+    return [said("rerun")] if rerun else []
+
+
 def compose(run, names, sentences, n=None, plugin_json=None):
     """The screens, as text, one subject each
     (`references/gates.md`, One subject per screen, too): what was found
@@ -324,7 +337,7 @@ def compose(run, names, sentences, n=None, plugin_json=None):
     paragraphs.append(block.rstrip("\n"))
     title = said(title_key(sentences, check, cause))
     kept_line = said(kept_row(approved, decisions))
-    decision_lines = [kept_line] + ([said("rerun")] if rerun else [])
+    decision_lines = [kept_line] + rerun_lines(said, rerun, values["as_made"])
 
     # One subject per screen (`references/gates.md`): what was found, then
     # what to do now,
@@ -349,7 +362,9 @@ def compose(run, names, sentences, n=None, plugin_json=None):
         return with_go_on(sentences, [
             screen(sentences["label.info"], title, paragraphs + [said("next")]),
             screen(sentences["label"], said("title.machine"),
-                   [said(f"fix.{key}"), said("now.environment"),
+                   [said(f"fix.{key}"),
+                    said("now.environment.kept" if values["as_made"]
+                         else "now.environment"),
                     frame(sentences, said(resume_row())),
                     f"**{said('heading.decisions')}**\n" + "\n".join(decision_lines),
                     said("close")])])
@@ -360,7 +375,8 @@ def compose(run, names, sentences, n=None, plugin_json=None):
             screen(sentences["label.info"], title, paragraphs + [said("next")]),
             screen(sentences["label.info"], said("title.resume"),
                    [said("watch.url" if values["url"] else "watch.none"),
-                    said("now.resume" if rerun else "now.resume.undecided"),
+                    said("now.resume.kept" if values["as_made"]
+                         else "now.resume" if rerun else "now.resume.undecided"),
                     frame(sentences, said(resume_row())),
                     f"**{said('heading.decisions')}**\n" + "\n".join(decision_lines),
                     said("now.wait"), said("close")])])
@@ -415,21 +431,29 @@ def compose_going_on(run, names, sentences, n=None):
         raise scope_renderer.RenderError(
             f"a {cause!r} stop ({stop['check']!r}) has no screen for going on")
     may, why = run_stop.may_go_on(run, stop)
-    rerun = run_stop.rerun_from(stop) if may else None
-    if rerun is None:
+    if not may:
         raise scope_renderer.RenderError(
             f"stop {stop['n']} still holds ({why}): put its stop screens up again")
+    as_made = run_stop.keeps_as_made(run, stop, manifest)
+    rerun = run_stop.rerun_from(run, stop, manifest)
+    if rerun is None and not as_made:
+        raise scope_renderer.RenderError(
+            f"stop {stop['n']} names no stage to go on from yet: put its stop "
+            "screens up again")
     block = stopped.render_stopped(run, names, stop["n"])
     name = lambda key: scope_renderer.name_for(names, key)   # noqa: E731
     gloss = lambda stage: fill(sentences, f"gloss.{stage}", {})  # noqa: E731
-    decisions = stopped.kept(manifest, stop)
+    decisions = stopped.kept(run, manifest, stop)
     approved = stopped.approved(manifest)
-    gate = first_gate(rerun)
+    gate = first_gate(rerun) if rerun else None
+    made_by = stop.get("made_by")
     values = {
         "after": stop["after"],
         "where": where_found(sentences, stop),
+        "made_by": made_by,
+        "made_by_gloss": gloss(made_by) if made_by else None,
         "rerun": rerun,
-        "rerun_gloss": gloss(rerun),
+        "rerun_gloss": gloss(rerun) if rerun else None,
         "gate": fill(sentences, f"gate.{gate}", {}) if gate else None,
         "kept": (", ".join(name(f"value.kept.{s}") for s in decisions)
                  if decisions else None),
@@ -438,9 +462,16 @@ def compose_going_on(run, names, sentences, n=None):
     }
     said = lambda row: fill(sentences, row, values)   # noqa: E731
     kept_line = said(kept_row(approved, decisions))
-    return screen(sentences["label.info"], said(f"title.going-on.{cause}"),
-                  [said(f"going-on.{cause}"), block.rstrip("\n"),
-                   f"**{said('heading.decisions')}**\n" + "\n".join([kept_line, said("rerun")]),
+    # A failed call's stage made after the call failed: the run goes on from
+    # where it stopped and makes nothing again, so neither the title nor the
+    # decisions name a stage to re-run from.
+    own = f"{cause}.kept" if as_made else cause
+    return screen(sentences["label.info"], said(f"title.going-on.{own}"),
+                  [said(f"going-on.{own}" if f"going-on.{own}" in sentences
+                        else f"going-on.{cause}"),
+                   block.rstrip("\n"),
+                   f"**{said('heading.decisions')}**\n"
+                   + "\n".join([kept_line] + rerun_lines(said, rerun, as_made)),
                    said("going-on.now"), said("close")])
 
 

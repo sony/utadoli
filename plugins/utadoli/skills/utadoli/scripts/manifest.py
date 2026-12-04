@@ -30,7 +30,10 @@ Subcommands:
                  never mutates prior ones; refuses when a kept file differs from
                  what its writer recorded or the chain is broken).
   freshness      compare a caller-computed ``--inputs-hash`` to the latest ledger
-                 entry for a stage -> prints ``up-to-date`` | ``stale``.
+                 entry for a stage -> prints ``up-to-date`` | ``stale``. Also
+                 ``stale`` for a stage a person sent the run back to, and for a
+                 stage an open failed call's stop names that nothing finished
+                 after the call failed (``made_after_failed_call``).
   preconditions  check a stage's declared preconditions against the ledger and run
                  state -> exit 0 satisfied / 1 unsatisfied (gaps listed) / 2 usage.
   status         short human-readable summary.
@@ -298,6 +301,54 @@ def open_withheld(doc):
     settled = {e.get("stop") for e in entries if e.get("event") == "resolved"}
     return [e for e in entries
             if e.get("event") == "withheld" and e.get("n") not in settled]
+
+
+def failed_call_ended_at(run, doc, stop):
+    """When the call a failed call's stop records ended, or None when that is
+    not known.
+
+    Read from the line the tool wrote for its own ending
+    (``failed_call_lines``): the latest line in the run's working tree for the
+    same tool and ending, written after the run opened and no later than the
+    stop. The stop's own ``at`` is when it was recorded, which can be after the
+    call was made again. None for a run outside a working tree, or a tree whose
+    file holds no such line."""
+    call = stop.get("call")
+    if not call:
+        return None
+    import failed_call_lines  # sibling; read only here
+    tree = failed_call_lines.working_tree(run)
+    if tree is None:
+        return None
+    opened = str((doc.get("run") or {}).get("created_at") or "")
+    stopped_at = str(stop.get("at") or "")
+    times = [line["at"] for line in failed_call_lines.read(tree)
+             if line.get("tool") == call.get("tool")
+             and line.get("exit") == call.get("exit")
+             and isinstance(line.get("at"), str)
+             and opened <= line["at"] <= stopped_at]
+    return max(times) if times else None
+
+
+def made_after_failed_call(run, doc, stop):
+    """Whether the stage a failed call's stop names was made after the call
+    failed: its latest ledger entry ended after the call did.
+
+    **The one measure of whether going on from such a stop makes that stage
+    again.** A ledger entry is appended only when every check of
+    the write path passes, and it holds the content hash of what it names, so
+    an entry that ended after the call failed is a whole one: going on keeps it.
+    A stage with no such entry -- the call failed in it, and nothing finished it
+    since -- is made again.
+    The freshness check (``freshness``) and the stop's screens
+    (``run_stop.rerun_from``) both read this, so the screen never promises a
+    stage is made again that the freshness check then keeps, or the other way.
+    False when the call's ending time is not known: the stage is made again."""
+    ended = failed_call_ended_at(run, doc, stop)
+    if ended is None:
+        return False
+    latest = latest_for_stage(doc, stop.get("made_by"))
+    return latest is not None and str(latest.get("ended_at") or "") > ended
 
 
 def cmd_list_runs(args):
@@ -1395,20 +1446,28 @@ def cmd_append_ledger(args):
     return 0
 
 
-def _latest_for_stage(doc, stage):
+def latest_for_stage(doc, stage):
     matches = [e for e in doc.get("ledger", []) if e.get("stage") == stage]
     return matches[-1] if matches else None
 
 
 def cmd_freshness(args):
     doc = load(args.run)
-    latest = _latest_for_stage(doc, args.stage)
+    latest = latest_for_stage(doc, args.stage)
     if latest is None:
         print("stale")  # never run
         return 0
     if any(target == args.stage for _, target in open_send_backs(doc)):
         # A person sent the run back to this stage: its inputs have not moved,
         # but what was made from them was not taken, so it goes again.
+        print("stale")
+        return 0
+    if any(stop.get("made_by") == args.stage
+           and not made_after_failed_call(Path(args.run), doc, stop)
+           for stop in open_stops(doc) if stop.get("call")):
+        # A call failed in this stage and stopped the run, and nothing finished
+        # the stage after it: what the call was to write may be missing, so the
+        # stage goes again even where its inputs have not moved.
         print("stale")
         return 0
     prev = latest.get("inputs_hash")
@@ -1432,7 +1491,7 @@ def _upstream_gaps(doc, stage):
                 f"the person sent the run back to {target!r} at {sent.get('stage')!r}'s "
                 f"gate (seq={sent.get('seq')}); {target!r} goes again before {stage!r}")
     for up in STAGE_PRECONDITIONS[stage].get("upstream", []):
-        latest = _latest_for_stage(doc, up)
+        latest = latest_for_stage(doc, up)
         if latest is None:
             gaps.append(f"upstream stage {up!r} has no ledger entry (not run yet)")
             continue

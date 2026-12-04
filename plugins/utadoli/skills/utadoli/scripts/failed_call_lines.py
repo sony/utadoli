@@ -153,6 +153,15 @@ def read(tree, relative=RELATIVE):
     return out
 
 
+def working_tree(run_dir):
+    """The working tree a run lives in (``<tree>/.work/runs/...``), or None for
+    a run directory outside one."""
+    parts = Path(run_dir).resolve().parts
+    if ".work" not in parts:
+        return None
+    return Path(*parts[:parts.index(".work")])
+
+
 def target_of(tool, args, cwd):
     """The record a call checked, as an absolute path, or None.
 

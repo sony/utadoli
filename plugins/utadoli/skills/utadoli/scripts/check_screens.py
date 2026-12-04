@@ -1125,10 +1125,8 @@ def check_stops_shown(records, run, out):
 
 def working_tree(run_dir):
     """The working tree a run lives in (``<tree>/.work/runs/...``), or None."""
-    parts = Path(run_dir).resolve().parts
-    if ".work" not in parts:
-        return None
-    return Path(*parts[:parts.index(".work")])
+    import failed_call_lines
+    return failed_call_lines.working_tree(run_dir)
 
 
 def check_passed_over(run, out):

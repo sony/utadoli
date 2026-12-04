@@ -30,7 +30,7 @@ Why the run stopped in the person's words, what happens to their decisions, and 
 | `label.tool` | Tool | `tool` in the manifest schema's `stopEntry` (the plugin and its version installed when the run stopped) (shown only when the cause is that plugin's output) |
 | `label.holds` | What did not hold | `check` in the manifest schema's `stopEntry` |
 | `label.found` | Where it was found | `found` in the manifest schema's `stopEntry` |
-| `label.kept` | Kept without asking | The approved gates upstream of `made_by`, the stage that made what the check found wrong: the approvals a run that goes on does not ask again. Named for that set, which is not every approval: the screen's first sentence says every approval stays recorded |
+| `label.kept` | Kept without asking | The approved gates upstream of `made_by`, the stage that made what the check found wrong: the approvals a run that goes on does not ask again. Named for that set, which is not every approval: the screen's first sentence says every approval stays recorded. For a failed call's stage made after the call failed, nothing is made again, so the set is every approval (`run_stop.keeps_as_made`) |
 | `label.state` | State of the run | The state of the run is given as a value |
 | `label.attribution-file` | Attribution file | `attribution-notices` in `deliverables` of the attestation record schema (the signed substance) |
 | `label.license-text` | License text | `license-texts` in `deliverables` of the attestation record schema (the signed substance) (on the block saying what changed since the last signature, followed by the file's name) |
@@ -79,6 +79,7 @@ Why the run stopped in the person's words, what happens to their decisions, and 
 | `value.state.waiting-environment` | open, waiting for the machine or the source to be fixed | A stop whose cause is the environment |
 | `value.state.waiting-answer` | open, waiting for your answer | A stop whose cause is a value the person entered |
 | `value.state.fixed-installed` | open, a fixed version is installed; re-running from | A stop whose cause is the tool's output, once `run_stop.py status` reads a different skill than the one that stopped (`may_go_on`). The stage name follows it, from the stage names below |
+| `value.state.fixed-installed.kept` | open, a fixed version is installed; going on from where it stopped | A failed call's stop whose stage was made after the call failed (`run_stop.keeps_as_made`), once a fixed version is installed: nothing is re-run, so no stage name follows it |
 | `value.state.declaration-changed` | open, the declaration was changed; re-running from | A stop whose cause is the declaration, once the declaration's content hash differs from the one recorded at the stop. The stage name follows it |
 | `value.state.ended` | closed, this version cannot run this subject | `stop_causes.ENDS_THE_RUN` (a subject whose tree carries a name that reads like an instruction cannot be run in this version) |
 

@@ -82,7 +82,8 @@ Subcommands:
            4 = at least one still holds (put the same screen up again -- the
            stop screen, or for withheld files the signed-open one -- and do not
            run anything); 5 = every one can now go on (each names the stage to
-           re-run from).
+           re-run from, or says ``kept_as_made``: a failed call's stage that
+           was made after the call failed, so nothing is re-made for it).
 
   resolve  --run R --stop N --how (re-run|closed)
            Append a ``resolved`` entry. ``re-run`` after the stage named by
@@ -116,6 +117,15 @@ Subcommands:
                 back to the scope gate to have it confirmed.
   environment   nothing in the run can say the machine was fixed, so it may
                 always be tried again.
+
+**Where a run that goes on starts.** From the stage the stop names
+(``made_by``), with one exception: a failed call's stop whose stage was made
+after the call failed is kept as made, and the run goes on from where it
+stopped (``keeps_as_made``). Which of the two is read by the same measure
+the freshness check reads (``manifest.made_after_failed_call``), so the stop's
+screens and the stages the run then re-makes agree. When the call failed is
+read from the line the tool wrote for it in the working tree; where that is
+not known, the stage is made again.
 
 **Exactly what this cannot tell.** A version whose only change is outside the
 stage's skill (the schemas, ``glossary.md``, the orchestrator's ``references/``)
@@ -574,7 +584,7 @@ def may_go_on(run, stop):
     cause = stop["cause"]
     if cause == "tool-output":
         if "made_by" not in stop:
-            if rerun_from(stop) is None:
+            if rerun_from(run, stop) is None:
                 return False, ("the installed version is the one that stopped, in "
                                "every stage up to the one the run stopped after")
             return True, "a different version is installed"
@@ -601,13 +611,38 @@ def call_files_changed(stop):
     return False
 
 
-def rerun_from(stop):
-    """The stage a run that may go on re-runs from.
+def keeps_as_made(run, stop, doc=None):
+    """Whether going on from a failed call's stop makes nothing again.
 
-    A stop that names no stage (an invariant whose violations did not decide
-    it) re-runs from the earliest stage whose skill differs from the one
-    recorded, or from nowhere -- None -- while none does."""
+    So when the stage the stop names was made after the call failed
+    (``manifest.made_after_failed_call``, the one measure the freshness check
+    reads too) and its skill is still the one that entry was made with: the
+    freshness key folds the skill, so a version that changed it makes the
+    stage again whatever the entry. A stop of a check, which holds no call, is
+    never kept as made: the check found something wrong in what the stage
+    made."""
+    if not stop.get("call") or "made_by" not in stop:
+        return False
+    doc = manifest.load(run) if doc is None else doc
+    if not manifest.made_after_failed_call(Path(run), doc, stop):
+        return False
+    latest = manifest.latest_for_stage(doc, stop["made_by"]) or {}
+    folded = ((latest.get("inputs") or {}).get("skill") or {}).get("value")
+    return folded is None or folded == skill_hash(stop["made_by"])
+
+
+def rerun_from(run, stop, doc=None):
+    """The stage a run that may go on re-runs from, or None.
+
+    None for a failed call's stop whose stage was made after the call failed
+    (``keeps_as_made``): the run goes on from where it stopped and makes
+    nothing again. A stop that names no stage (an invariant whose violations
+    did not decide it) re-runs from the earliest stage whose skill differs
+    from the one recorded, or from nowhere -- None -- while none does; the two
+    Nones are told apart by ``keeps_as_made``."""
     if "made_by" in stop:
+        if keeps_as_made(run, stop, doc):
+            return None
         return stop["made_by"]
     for stage in stop_causes.STAGE_ORDER:
         recorded = (stop.get("skills") or {}).get(stage)
@@ -622,10 +657,12 @@ def cmd_status(args):
     stops = []
     for stop in open_stops(doc) + open_withheld(doc):
         go, why = may_go_on(run, stop)
+        kept = go and keeps_as_made(run, stop, doc)
         stops.append({"n": stop["n"], "event": stop["event"], "check": stop["check"],
                       "cause": stop["cause"], "after": stop.get("after", "verification"),
                       "may_go_on": go, "why": why,
-                      "rerun_from": rerun_from(stop) if go else None})
+                      "rerun_from": rerun_from(run, stop, doc) if go else None,
+                      "kept_as_made": kept})
     stops.sort(key=lambda s: s["n"])
     print(json.dumps({"open": stops}, ensure_ascii=False, indent=2))
     if not stops:

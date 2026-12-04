@@ -73,6 +73,10 @@ STATE_GOING_ON = {
     "tool-output": "value.state.fixed-installed",
     "declaration": "value.state.declaration-changed",
 }
+# The same, for a failed call's stop whose stage was made after the call
+# failed (``run_stop.keeps_as_made``): the run goes on from where it stopped,
+# so the state names no stage to re-run from.
+STATE_GOING_ON_KEPT = "value.state.fixed-installed.kept"
 
 
 def state_value(run, stop, name):
@@ -85,7 +89,9 @@ def state_value(run, stop, name):
     going_on = STATE_GOING_ON.get(stop["cause"])
     if going_on:
         may, _ = run_stop.may_go_on(run, stop)
-        stage = run_stop.rerun_from(stop) if may else None
+        if may and run_stop.keeps_as_made(run, stop):
+            return name(STATE_GOING_ON_KEPT)
+        stage = run_stop.rerun_from(run, stop) if may else None
         if stage is not None:
             return f"{name(going_on)} {name(f'stage.{stage}')}"
     return name(STATE_FOR_CAUSE[stop["cause"]])
@@ -121,6 +127,7 @@ KEYS = (("title.stopped",
         + tuple(f"value.cause.{c}" for c in stop_causes.CAUSES)
         + tuple(sorted(set(STATE_FOR_CAUSE.values())))
         + tuple(sorted(set(STATE_GOING_ON.values())))
+        + (STATE_GOING_ON_KEPT,)
         + ("value.state.ended",)
         + tuple(f"value.kept.{s}" for s in stop_causes.STAGE_ORDER
                 if s in MANUAL_APPROVAL_STAGES and s != "verification")
@@ -168,17 +175,21 @@ def the_stop(manifest, n):
     return still[-1]
 
 
-def kept(manifest, stop):
+def kept(run, manifest, stop):
     """The gates the person approved that the run goes on keeping: the manual
     gates upstream of the stage that made what the check saw, whose latest entry
     is approved. Re-running from ``made_by`` re-opens that stage's gate and the
-    ones after it, so they are not kept.
+    ones after it, so they are not kept. A failed call's stop whose stage was
+    made after the call failed re-makes nothing (``run_stop.keeps_as_made``),
+    so every approved gate is kept (``approved``).
 
     None when that stage is not decided yet: a stop that names no stage (an
     invariant whose violations did not say) learns it only from the fixed
     version, as the earliest stage whose skill changed.
     Promising a set before then could re-open a gate the screen said was kept."""
-    stage = run_stop.rerun_from(stop)
+    if run_stop.keeps_as_made(run, stop, manifest):
+        return approved(manifest)
+    stage = run_stop.rerun_from(run, stop, manifest)
     if stage is None:
         return None
     ledger = manifest.get("ledger") or []
@@ -283,7 +294,7 @@ def render_stopped(run, names, n=None):
     body.append(continuation(digest))
     body.append(continuation(tally))
 
-    decisions = kept(manifest, stop)
+    decisions = kept(run, manifest, stop)
     if decisions is None:
         body.append(row("label.kept", name("value.kept.undecided")))
     else:
