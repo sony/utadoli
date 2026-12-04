@@ -30,7 +30,7 @@ Why the run stopped in the person's words, what happens to their decisions, and 
 | `label.tool` | Tool | `tool` in the manifest schema's `stopEntry` (the plugin and its version installed when the run stopped) (shown only when the cause is that plugin's output) |
 | `label.holds` | What did not hold | `check` in the manifest schema's `stopEntry` |
 | `label.found` | Where it was found | `found` in the manifest schema's `stopEntry` |
-| `label.kept` | Your decisions kept | The approved gates upstream of `made_by`, the stage that made what the check found wrong |
+| `label.kept` | Kept without asking | The approved gates upstream of `made_by`, the stage that made what the check found wrong: the approvals a run that goes on does not ask again. Named for that set, which is not every approval: the screen's first sentence says every approval stays recorded |
 | `label.state` | State of the run | The state of the run is given as a value |
 | `label.attribution-file` | Attribution file | `attribution-notices` in `deliverables` of the attestation record schema (the signed substance) |
 | `label.license-text` | License text | `license-texts` in `deliverables` of the attestation record schema (the signed substance) (on the block saying what changed since the last signature, followed by the file's name) |
@@ -56,7 +56,7 @@ Why the run stopped in the person's words, what happens to their decisions, and 
 | `value.cause.environment` | the machine the run is made on, or a place it fetches from | `environment` in `stop_causes.CAUSES` |
 | `value.cause.human-judgement` | a value you entered | `human-judgement` in `stop_causes.CAUSES` |
 | `value.cause.declaration` | the declaration and the build disagree | `declaration` in `stop_causes.CAUSES` |
-| `value.kept.none` | none yet | No approved gate upstream of the stage that made what the check saw |
+| `value.kept.none` | none | No approved gate upstream of the stage that made what the check saw |
 | `value.kept.undecided` | recorded; which are asked again is decided when a fixed version is installed | An invariant whose violations do not say which stage made what it found wrong; the fixed version decides it; says first that they are recorded, so that it does not read as decisions that may be lost |
 | `value.kept.scope` | the scope | the scope gate |
 | `value.kept.conclusion` | the concluded licenses | the conclusion gate |

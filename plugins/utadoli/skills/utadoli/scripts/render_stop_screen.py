@@ -64,6 +64,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import manifest as manifest_tool  # noqa: E402
+import preflight  # noqa: E402
 import render_run_stopped as stopped  # noqa: E402
 import render_scope as scope_renderer  # noqa: E402
 import run_stop  # noqa: E402
@@ -88,7 +89,7 @@ PLACEHOLDERS = frozenset({
     "tool", "subject", "run", "after", "after_gloss", "made_by", "made_by_gloss",
     "rerun", "rerun_gloss", "gate", "kept", "file", "file_name", "first", "counted",
     "holds", "hash", "invariant", "scope_file", "destination", "url", "skill",
-    "coordinate", "report", "exit", "call", "decided", "where"})
+    "coordinate", "report", "exit", "call", "decided", "again", "where"})
 
 # The causes a stop may go on from on resuming (``run_stop.py status`` exit 5),
 # each with its own going-on screen. The machine's is always tried again: nothing
@@ -178,6 +179,25 @@ def report_destination(plugin_json):
     return repository if isinstance(repository, str) and repository else None
 
 
+def resume_row(plugin_root=None):
+    """The row of the resume text for this set: by the skill's name when the
+    plugin is installed, by the orchestrator's path otherwise.
+
+    An installed plugin's copy sits in a directory named for its version
+    (``plugins/cache/<catalog>/<plugin>/<version>/``, or ``utadoli-<version>/``
+    for one installed from files), and the resume text is pasted after a fixed
+    version is installed. A path would name the version that stopped, so the new
+    session would go on with that version's guide and scripts, or find nothing
+    there. A set that is not installed has no name to resolve, so it keeps the
+    path (`references/gates.md`, Session hygiene). Which is which is
+    ``preflight.where_it_runs``'s answer, the one place that tells an install
+    from a repository or a prepared workspace. Shared with the signing screen,
+    which pastes the same text.
+    """
+    place, _ = preflight.where_it_runs(root=plugin_root)
+    return "resume.installed" if place == "installed" else "resume"
+
+
 def frame(sentences, inside):
     return "\n".join([f"**{sentences['frame.open']}**", "```", inside, "```",
                       f"**{sentences['frame.close']}**"])
@@ -247,7 +267,38 @@ def prepare(run, names, sentences, n=None, plugin_json=None):
     approved = stopped.approved(manifest)
     values["decided"] = (", ".join(name(f"value.kept.{s}") for s in approved)
                          if approved else None)
+    values["again"] = asked_again(names, approved, decisions)
     return stop, block, values, decisions, rerun, approved
+
+
+def asked_again(names, approved, decisions):
+    """The approved gates a run that goes on asks again (with the earlier
+    answers applied), by name; None when there are none, or when which are kept
+    is not decided yet."""
+    if decisions is None:
+        return None
+    again = [s for s in approved if s not in decisions]
+    return (", ".join(scope_renderer.name_for(names, f"value.kept.{s}") for s in again)
+            if again else None)
+
+
+def safe_row(approved, again):
+    """The first sentence of a stop that does not end the run: nothing decided
+    is lost, and -- when going on re-makes an approved gate's stage -- which
+    approvals are asked again. Said on the first screen because a person who
+    reads only "stays recorded" takes the approval to be used as it is."""
+    if not approved:
+        return "safe.none"
+    return "safe.again" if again else "safe.listed"
+
+
+def kept_row(approved, decisions):
+    """The line under "What happens to your decisions" that says what is kept."""
+    if decisions is None:
+        return "kept.undecided"
+    if decisions:
+        return "kept.listed"
+    return "kept.none.again" if approved else "kept.none"
 
 
 def compose(run, names, sentences, n=None, plugin_json=None):
@@ -266,18 +317,13 @@ def compose(run, names, sentences, n=None, plugin_json=None):
     if check not in stop_causes.ENDS_THE_RUN:
         # First, before whose fault it is: nothing decided is lost.
         # Not said on a stop that closes the run, which cannot go on at all.
-        paragraphs.insert(0, said("safe.listed" if approved else "safe.none"))
+        paragraphs.insert(0, said(safe_row(approved, values["again"])))
     if (found["first"] and found["first"] != found["path"]
             and "{first}" not in sentences.get(f"found.{key}", "")):
         paragraphs.append(said("first"))
     paragraphs.append(block.rstrip("\n"))
     title = said(title_key(sentences, check, cause))
-    if decisions is None:
-        kept_line = said("kept.undecided")
-    elif decisions:
-        kept_line = said("kept.listed")
-    else:
-        kept_line = said("kept.none")
+    kept_line = said(kept_row(approved, decisions))
     decision_lines = [kept_line] + ([said("rerun")] if rerun else [])
 
     # One subject per screen (`references/gates.md`): what was found, then
@@ -304,7 +350,7 @@ def compose(run, names, sentences, n=None, plugin_json=None):
             screen(sentences["label.info"], title, paragraphs + [said("next")]),
             screen(sentences["label"], said("title.machine"),
                    [said(f"fix.{key}"), said("now.environment"),
-                    frame(sentences, said("resume")),
+                    frame(sentences, said(resume_row())),
                     f"**{said('heading.decisions')}**\n" + "\n".join(decision_lines),
                     said("close")])])
     if cause == "tool-output":
@@ -315,7 +361,7 @@ def compose(run, names, sentences, n=None, plugin_json=None):
             screen(sentences["label.info"], said("title.resume"),
                    [said("watch.url" if values["url"] else "watch.none"),
                     said("now.resume" if rerun else "now.resume.undecided"),
-                    frame(sentences, said("resume")),
+                    frame(sentences, said(resume_row())),
                     f"**{said('heading.decisions')}**\n" + "\n".join(decision_lines),
                     said("now.wait"), said("close")])])
     raise scope_renderer.RenderError(
@@ -377,6 +423,7 @@ def compose_going_on(run, names, sentences, n=None):
     name = lambda key: scope_renderer.name_for(names, key)   # noqa: E731
     gloss = lambda stage: fill(sentences, f"gloss.{stage}", {})  # noqa: E731
     decisions = stopped.kept(manifest, stop)
+    approved = stopped.approved(manifest)
     gate = first_gate(rerun)
     values = {
         "after": stop["after"],
@@ -386,10 +433,11 @@ def compose_going_on(run, names, sentences, n=None):
         "gate": fill(sentences, f"gate.{gate}", {}) if gate else None,
         "kept": (", ".join(name(f"value.kept.{s}") for s in decisions)
                  if decisions else None),
+        "again": asked_again(names, approved, decisions),
         "scope_file": str((run / run_stop.SCOPE_FILE).resolve()),
     }
     said = lambda row: fill(sentences, row, values)   # noqa: E731
-    kept_line = said("kept.listed") if decisions else said("kept.none")
+    kept_line = said(kept_row(approved, decisions))
     return screen(sentences["label.info"], said(f"title.going-on.{cause}"),
                   [said(f"going-on.{cause}"), block.rstrip("\n"),
                    f"**{said('heading.decisions')}**\n" + "\n".join([kept_line, said("rerun")]),

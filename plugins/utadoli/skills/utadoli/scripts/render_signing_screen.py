@@ -127,7 +127,7 @@ SBOMS = ("report/sbom-spdx.json", "report/sbom-cyclonedx.json")
 # listed, and the report screen is put up only for a person who asks
 # (render_stop_screen.py --report).
 SHARED = ("frame.open", "frame.close", "watch.url", "watch.none",
-          "resume", "fault.tool-output", "go-on")
+          "resume", "resume.installed", "fault.tool-output", "go-on")
 SHARED += tuple(f"gloss.{stage}" for stage in stop_causes.STAGE_ORDER)
 SHARED += tuple(f"gate.{stage}" for stage in manifest_tool.MANUAL_APPROVAL_STAGES)
 
@@ -602,7 +602,7 @@ def compose_signed_open(run, names, sentences, plugin_json=None):
     done = [block.rstrip("\n"), said("open.evidence"),
             said(one_or_many("open.state", many))]
     later = [said("watch.url" if destination else "watch.none"),
-             said(one_or_many("open.resume", many)), frame(sentences, said("resume")),
+             said(one_or_many("open.resume", many)), frame(sentences, said(stop_screen.resume_row())),
              said("open.close-it"), said("open.close"), said("open.thanks")]
     # As on the stop screens: what is done, then what to do once a fixed version
     # is out; no report screen.

@@ -53,6 +53,7 @@ human-readable mirror of the same declaration.
 Standard library only (runs with the system python3 in the container).
 """
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -1324,12 +1325,42 @@ def append_ledger_entry(run, entry):
     wrapper. Left out where the runtime does not expose the setting, so the field
     stays optional.
     """
+    doc = _prospective_ledger(run, entry)
+    atomic_write(run, doc)
+    return entry["seq"]
+
+
+def check_ledger_entry(run, entry, displayed_evidence=True):
+    """Run every check ``append_ledger_entry`` runs, and write nothing.
+
+    Raises the same ``ValueError`` the append would. ``entry`` is not changed
+    (the checks work on a copy). The caller is a tool that has more to do before
+    the append -- ``finalize_and_record.py`` moves the staged files out of
+    ``.staging/`` first -- and has to know the entry will be taken before it does
+    any of that: a refusal after the move leaves files finalized with no entry
+    naming them.
+
+    ``displayed_evidence=False`` leaves out the one check that reads files the
+    caller is about to put in place (the grounds a gate showed): before the move
+    they may not be where the check looks. The append runs it.
+    """
+    _prospective_ledger(run, copy.deepcopy(entry),
+                        displayed_evidence=displayed_evidence)
+
+
+def _prospective_ledger(run, entry, displayed_evidence=True):
+    """The manifest with ``entry`` appended, checked and validated, not written.
+
+    Fills in ``entry``'s stamps (``effort_observed``, ``tool``,
+    ``prev_entry_hash``, ``seq``) as the append records them.
+    """
     check_gate_enums(entry.get("gate") or {})
     check_send_back(entry.get("gate") or {}, entry.get("stage"))
     check_exception_count(entry.get("exception_count"), entry.get("gate") or {})
     check_produced_places(entry.get("produced"))
     doc = load(run)
-    check_displayed_evidence_resolves(run, entry.get("gate") or {}, doc)
+    if displayed_evidence:
+        check_displayed_evidence_resolves(run, entry.get("gate") or {}, doc)
     observed = observed_effort()
     if observed and "effort_observed" not in entry:
         entry["effort_observed"] = observed
@@ -1354,8 +1385,7 @@ def append_ledger_entry(run, entry):
     entry["seq"] = (max(seqs) + 1) if seqs else 1
     doc.setdefault("ledger", []).append(entry)
     validate_document(doc)
-    atomic_write(run, doc)
-    return entry["seq"]
+    return doc
 
 
 def cmd_append_ledger(args):

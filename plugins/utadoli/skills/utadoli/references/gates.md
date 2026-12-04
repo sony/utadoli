@@ -224,7 +224,12 @@ boundary prompt above shows the markers.
 named** (`delegation.md`, launching a stage subagent). A skill name only resolves
 where the plugin is installed; until it is, `utadoli` resolves to
 nothing in the fresh session and the handoff dead-ends -- at *every* boundary, a
-dozen-odd times per run. Drop the path from the line when the plugin is installed.
+dozen-odd times per run. When the plugin is installed, name it by the skill
+instead, with no path: `Use the utadoli skill to resume run <coordinate> (run
+dir: <full absolute path>)`. An installed copy sits in a directory named for its
+version, so a path names this version, and a session that reads the text after
+another version is installed goes on with the wrong guide. The stop and signing
+screens print the line for you, choosing the form the same way.
 
 The next session reads `scripts/manifest.py status` and the ledger, resumes at the
 next unfinished stage on its own, and continues. The prompt relies on **no** resume

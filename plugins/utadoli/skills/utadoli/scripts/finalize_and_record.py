@@ -45,7 +45,10 @@ on disk afterwards.
 
 The gate object comes from ``--gate FILE`` (a JSON object) and/or the inline
 ``--gate-kind`` / ``--gate-decision`` (inline wins on a clash) -- ``kind`` and
-``decision`` are required from one of the two. ``--gate-from-seq N`` records the
+``decision`` are required from one of the two. The inline pair alone serves the
+auto-advance stages only: a manual-approval entry has to carry what the gate
+showed (``displayed``), which only a gate file or ``--gate-from-seq`` brings,
+and without it the call is refused at the door. ``--gate-from-seq N`` records the
 same gate as ledger entry N again after the stage was re-run (``gate_from_seq``):
 the person's answer comes inline, everything else they were shown and decided
 comes from entry N, so nothing is copied by hand. ``kind`` is the gate-kind
@@ -60,11 +63,15 @@ CLI: ``finalize_and_record.py --run DIR --meta META.json
         [--also-produced PATH ...] [--started-at ISO8601]
         [--already-finalized FINALIZED.json]``
 Output: ``{"seq","produced","gate","finalized"}`` on stdout.
-Exit: 0 ok; 2 usage / load / missing required field, or an ``exception_count``
-that disagrees with the gate's ``carried_exceptions`` (checked before anything is
-finalized or written); 3 finalize hash mismatch or
+Exit: 0 ok; 2 usage / load / missing required field, an ``exception_count``
+that disagrees with the gate's ``carried_exceptions``, or any refusal the ledger's
+append would give -- the whole manifest checked against the schema with the
+entry in it (all checked before anything is finalized or written, so the run is
+left as it was); 3 finalize hash mismatch or
 missing staged file, or an ``--already-finalized`` file whose bytes moved
-(fail-closed); 4 finalized but the manifest is missing.
+(fail-closed); 4 finalized but not recorded: the manifest is missing, or (fused
+form) the append refused after the move -- the finalized list is then on stdout,
+to record with ``--already-finalized`` once the cause is fixed.
 
 Standard library only (runs with the system python3 in the container).
 """
@@ -75,11 +82,11 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from finalize import FinalizeError, finalize_staged  # noqa: E402
+from finalize import FinalizeError, final_relpath, finalize_staged  # noqa: E402
 from hash import hash_path  # noqa: E402
 from manifest import (  # noqa: E402
     append_ledger_entry, check_exception_count, check_gate_enums,
-    check_produced_places, check_send_back, now_iso,
+    check_ledger_entry, check_produced_places, check_send_back, now_iso,
 )
 
 # Ledger-entry fields carried straight from the result-meta (run-and-manifest.md).
@@ -246,6 +253,19 @@ def resolve_gate(args, stage=None):
             "gate needs both kind and decision "
             "(via --gate FILE or --gate-kind/--gate-decision)"
         )
+    if gate.get("kind") == "manual-approval" and "displayed" not in gate:
+        # The schema requires it of a manual-approval entry, and the inline
+        # flags cannot carry it -- so --gate-kind manual-approval on its own can
+        # never be recorded. Said here, by name, before anything is checked or
+        # moved.
+        raise UsageError(
+            "a manual-approval gate's entry carries what the gate showed "
+            "(displayed), which --gate-kind/--gate-decision cannot give. Write "
+            "the gate -- kind, decision, by, at, displayed, and any "
+            "carried_exceptions and resolutions -- to a file and pass --gate FILE, "
+            "or pass --gate-from-seq N to record the same gate as entry N again. "
+            "Nothing was finalized or written."
+        )
     return gate
 
 
@@ -345,38 +365,60 @@ def main(argv=None):
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2
 
+    # The list the post-gate half is handed is only read and re-hashed, so it is
+    # loaded before the entry is checked; the fused form's list exists only once
+    # finalize_staged has moved the files, so its entry is checked with the final
+    # names the move will give them.
     try:
         if args.already_finalized:
             finalized = load_already_finalized(args.run, args.already_finalized)
         else:
-            finalized = finalize_staged(args.run, meta, register=not args.no_register)
+            finalized = None
     except UsageError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2
     except FinalizeError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 3
-    except FileNotFoundError as e:
-        print(f"finalize_and_record: finalized but not indexed: {e}", file=sys.stderr)
-        return 4
 
+    # Every check the append runs, run here before anything is moved or written:
+    # the entry's fields, the places it names, and the whole manifest against the
+    # schema. A refusal is the caller's to fix (exit 2) and leaves the run as it
+    # was -- the staged files still staged, the ledger untouched. Refused only at
+    # the append, it would arrive after the move, as an exception the tool did
+    # not catch (exit 70), which the run reads as the tool falling over.
     try:
+        planned = finalized if finalized is not None else planned_finalized(meta)
         # A pre-gate finalize.py refuses a misplaced record itself; the list
         # handed back after the gate is checked again, at the door that
         # reports it rather than inside the append.
-        check_produced_places([f["final"] for f in finalized])
-        entry = build_ledger_entry(meta, finalized, gate, also_produced)
+        check_produced_places([f["final"] for f in planned])
+        entry = stamp_times(build_ledger_entry(meta, planned, gate, also_produced),
+                            args.started_at)
+        # The grounds a gate showed are checked here only when they are already
+        # in place; in the fused form the append checks them after the move.
+        check_ledger_entry(args.run, entry,
+                           displayed_evidence=finalized is not None)
+    except FileNotFoundError as e:
+        print(f"finalize_and_record: the run's manifest is missing: {e}",
+              file=sys.stderr)
+        return 2
     except ValueError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2
 
-    # When the stage ran. ended_at is taken here rather than declared,
-    # because this tool knows it for certain; started_at can only come from the
-    # caller, who was there when the stage began. Both stay out of
-    # build_ledger_entry so that assembling an entry remains a pure function.
-    if args.started_at:
-        entry["started_at"] = args.started_at
-    entry["ended_at"] = now_iso()
+    if finalized is None:
+        try:
+            finalized = finalize_staged(args.run, meta, register=not args.no_register)
+        except FinalizeError as e:
+            print(f"finalize_and_record: {e}", file=sys.stderr)
+            return 3
+        except FileNotFoundError as e:
+            print(f"finalize_and_record: finalized but not indexed: {e}", file=sys.stderr)
+            return 4
+        entry = stamp_times(build_ledger_entry(meta, finalized, gate, also_produced),
+                            args.started_at)
+
     if not args.started_at:
         # Not an error -- a run without it is still valid. But saying nothing
         # would leave a half-measured stage looking measured.
@@ -385,12 +427,58 @@ def main(argv=None):
               "separated from the time between stages.",
               file=sys.stderr)
 
-    seq = append_ledger_entry(args.run, entry)
+    try:
+        seq = append_ledger_entry(args.run, entry)
+    except ValueError as e:
+        # The checks above passed, so what refused here is what can change
+        # between them and the append: the run's kept places, or (fused form)
+        # the grounds the gate showed, now in place.
+        if args.already_finalized:
+            print(f"finalize_and_record: {e}", file=sys.stderr)
+            return 2
+        # The fused form has moved the files: say so, and hand back the list so
+        # the entry can be recorded with --already-finalized once the cause is
+        # fixed, instead of finalizing again.
+        print(json.dumps({"finalized": finalized}, ensure_ascii=False))
+        print(f"finalize_and_record: finalized but not recorded -- the files "
+              f"are at their final names and no ledger entry names them. Fix "
+              f"what is below, then record with --already-finalized, giving "
+              f"it the JSON on stdout:\n{e}", file=sys.stderr)
+        return 4
     print(json.dumps(
         {"seq": seq, "produced": entry["produced"], "gate": gate, "finalized": finalized},
         ensure_ascii=False,
     ))
     return 0
+
+
+def planned_finalized(meta):
+    """The finalized list the fused form's move will produce, before it moves.
+
+    Only ``final`` is filled in -- the field the entry's ``produced`` is built
+    from. Whether each staged file is there and holds the declared bytes is
+    finalize_staged's to check, and it checks before moving anything.
+    """
+    planned = []
+    for w in meta.get("written") or []:
+        if not isinstance(w, dict) or "path" not in w:
+            raise ValueError(f"result-meta written entry needs a path: {w!r}")
+        planned.append({"final": final_relpath(w["path"])})
+    return planned
+
+
+def stamp_times(entry, started_at):
+    """When the stage ran, on the entry.
+
+    ended_at is taken here rather than declared, because this tool knows it for
+    certain; started_at can only come from the caller, who was there when the
+    stage began. Both stay out of build_ledger_entry so that assembling an entry
+    remains a pure function.
+    """
+    if started_at:
+        entry["started_at"] = started_at
+    entry["ended_at"] = now_iso()
+    return entry
 
 
 if __name__ == "__main__":
