@@ -206,7 +206,9 @@ It does the following, in this order.
   another ends with the other's code -- adds the one ending no line is
   written for (run.sh refusing where the shell stands) and whether this
   turn's own call put its screens up. A turn that recorded a stop and put
-  none of its screens up goes back too. A stopping check that found something
+  none of its screens up goes back too; whether it recorded one is read from
+  the manifest (a ``stopped`` entry written since the person last spoke),
+  not from the words of the turn's commands. A stopping check that found something
   is held the same way (the checks and exit codes listed in
   ``stop_causes.STOPPING_CHECK_ENDINGS``), until a stop recorded from its report covers it.
   Read on every reply too.
@@ -895,6 +897,45 @@ def failed_calls_this_turn(path, cwd):
     return out
 
 
+def turn_started_at(path):
+    """The moment the person's last message was written, as the transcript
+    gives it, or ``None`` when it cannot be read or carries none. The person's
+    message is read as in ``person_and_asked``."""
+    if not path:
+        return None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = [json.loads(line) for line in handle if line.strip()]
+    except Exception:
+        return None
+    started = None
+    for entry in lines:
+        if entry.get("type") != "user" or entry.get("isMeta"):
+            continue
+        content = (entry.get("message") or {}).get("content")
+        if isinstance(content, list) and any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            continue
+        started = entry.get("timestamp") if isinstance(entry.get("timestamp"), str) else None
+    return started
+
+
+def stop_recorded_since(run, started):
+    """Whether the run's manifest holds a ``stopped`` entry written at or after
+    ``started``. Compared to the second, the manifest's precision. False when
+    either cannot be read (fail-open)."""
+    if not started or len(started) < 19:
+        return False
+    try:
+        doc = json.loads((Path(run) / "manifest.json").read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    since = started[:19]
+    return any(isinstance(e, dict) and e.get("event") == "stopped"
+               and str(e.get("at", ""))[:19] >= since
+               for e in doc.get("stops") or [])
+
+
 def check_failed_calls(root, data, final):
     """The finding when a call of this turn stopped the run and the run did
     not record it or put its screens up, or None. Fail-open like the rest."""
@@ -902,11 +943,11 @@ def check_failed_calls(root, data, final):
     if run is None:
         return None
     calls = failed_calls_this_turn(data.get("transcript_path"), data.get("cwd")) or []
-    made = calls_this_turn(data.get("transcript_path")) or []
     # Any stop recorded this turn -- a failed call's, or one from a stopping
-    # check's report -- has to have its screens up.
-    recorded = any("run_stop.py" in command and " record" in command
-                   for command in (str(given.get("command", "")) for given in made))
+    # check's report -- has to have its screens up. Whether one was is read
+    # from the manifest, not from the words of this turn's commands: a note
+    # that only mentions run_stop.py and a recorded stop records nothing.
+    recorded = stop_recorded_since(run, turn_started_at(data.get("transcript_path")))
     taken = person_and_asked(data.get("transcript_path"))
     turn = taken[2] if taken else ""
     if final.strip() and final.strip() not in turn:

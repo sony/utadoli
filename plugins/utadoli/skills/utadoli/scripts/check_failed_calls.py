@@ -39,8 +39,8 @@ For each call whose ending is a stop it asks two things:
     not, it prints the ``render_stop_screen.py`` command for that stop. Whether
     the block is the stop's own is ``check_screen_vs_stopped.py``'s to say; the
     exit hook runs both. Asked for a call of this turn, and, with
-    ``--recorded-this-turn`` (the turn ran ``run_stop.py record``), for the
-    newest open stop.
+    ``--recorded-this-turn`` (the manifest holds a stop recorded this turn), for
+    the newest open stop.
 
 A run with no manifest yet has nothing to record a stop in (preflight.py runs
 before the run is opened), so it is not held here.
@@ -51,8 +51,8 @@ before the run is opened), so it is not held here.
 is recorded from the check's report (``run_stop.py record --consistency`` and
 the rest), so a line is covered by a stop under the check's keys that is still
 open or was recorded at or after it, and the command it prints names the
-report, not ``--failed-call``. With ``--recorded-this-turn`` (the turn ran
-``run_stop.py record`` in any form) it asks for the screens of the newest open
+report, not ``--failed-call``. With ``--recorded-this-turn`` (the manifest holds a
+stop recorded this turn, in any form) it asks for the screens of the newest open
 stop, whatever recorded it.
 
 **A later pass of the same check covers the line too**:
@@ -416,7 +416,7 @@ def main(argv=None):
     p.add_argument("--tree", help="the working tree whose .work/failed-calls.jsonl "
                    "holds the tools' own lines")
     p.add_argument("--recorded-this-turn", action="store_true",
-                   help="the turn ran run_stop.py record (any form)")
+                   help="the manifest holds a stop recorded this turn (any form)")
     args = p.parse_args(argv)
     try:
         calls = json.loads(Path(args.calls).read_text(encoding="utf-8"))
