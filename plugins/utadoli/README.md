@@ -12,6 +12,10 @@ person to approve. It writes what you hand on with what you provide, such as the
 attribution notice, the license texts and SBOMs, and keeps the evidence behind
 every conclusion. It runs as a Claude Code plugin.
 
+This README gives the details of installing and using utadoli. An overview
+of the project is in the
+[README at the top of the repository](https://github.com/sony/utadoli#readme).
+
 ## Contents
 
 - [What it does](#what-it-does)

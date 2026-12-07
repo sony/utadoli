@@ -14,6 +14,10 @@ for "tracing a path back": utadoli traces each file you provide back
 upstream, against the flow of the build, to the source files it was built
 from and on to their licenses.
 
+This README gives an overview of the project. The details of installing
+and using utadoli are in
+[`plugins/utadoli/README.md`](plugins/utadoli/README.md).
+
 ![Three panels: (1) identifying the files inside a supplied item by tracing the build, (2) the LLM following the procedure, running open source tools under guardrails and preparing drafts and evidence, (3) a person deciding what tools and rules could not settle and signing. Below them, the artifacts and the record of conclusions and evidence, and the key point: following the procedure, the LLM and tools gather the evidence, and the person decides and signs](assets/what-it-does.svg)
 
 ## What it does
