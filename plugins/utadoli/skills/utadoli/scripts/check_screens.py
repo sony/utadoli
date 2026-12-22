@@ -423,6 +423,7 @@ EXPECTED = (
         Mark("block", SETTLED_BLOCK), False,
         "stage 7 conclusion's manual-approval gate was approved",
         "Show what is approved once -- the cells the script settled, the "
+        "license of each distribution unit, the "
         "conditions checked over every decided cell and the files sampled -- "
         "as the block rendered from the order the run decided, before asking "
         "for that approval."),

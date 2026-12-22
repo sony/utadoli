@@ -43,7 +43,9 @@ burden names, **read at run time** from the conclusion skill's
 the script settled and no condition moved are not walked rank by rank: they are
 approved once, on the screen after the last one asked about. That screen is the
 only thing standing between the person and an approval that covers most of the
-package, so it carries, as values: how many cells were settled, per way of
+package, so it carries, as values: how many cells were settled, each
+distribution unit with the license concluded for it (what stage 8 assessment
+takes the obligations from), per way of
 settling the run's sentence for it with the count, the expressions and the
 path of every file under the expression concluded for it, which
 conditions were checked over every decided cell and how many each moved to be
@@ -117,6 +119,7 @@ KEYS = (
     "label.conditions", "label.moved", "state.not-checked",
     "label.returned-by-sample", "label.sample", "label.sample-rule",
     "label.content-hash", "state.none",
+    "label.units-settled", "label.units-alone", "label.unit",
 ) + tuple(key for _, key in ASSUMPTION_FIELDS) \
   + tuple(key for _, key in POLICY_FIELDS) \
   + tuple(f"burden.{handle}" for handle in BURDEN_ORDER)
@@ -324,6 +327,26 @@ def render_settled(ordering, names, ordering_path):
                   f" / {name_for(names, 'label.not-asked-undecided')}: "
                   f"{not_asked.get('undecided')}",
                   f"   {not_asked.get('says')}"]
+    # What stage 8 takes the obligations from: an approval that listed only
+    # files would not show it.
+    units = settled.get("units")
+    if not isinstance(units, list):
+        raise RenderError(
+            "the ordering lists no distribution units; it was built by an earlier "
+            "version -- order the gate again")
+    once = [unit for unit in units if unit.get("asked") == "approved-once"]
+    alone = [unit for unit in units if unit.get("asked") != "approved-once"]
+    lines += ["", f"{name_for(names, 'label.units-settled')}: {len(once)}"]
+    if once:
+        lines.append(f"   {settled.get('units_say')}")
+    for unit in once:
+        lines.append(f"   {name_for(names, 'label.unit')}: {unit.get('unit')}")
+        lines.append(f"      {name_for(names, 'label.concluded')}: "
+                     f"{unit.get('concluded')}")
+    # Named without a license: the value is the person's, given on its own screen.
+    lines.append(f"{name_for(names, 'label.units-alone')}: {len(alone)}")
+    lines += [f"   {name_for(names, 'label.unit')}: {unit.get('unit')}"
+              for unit in alone]
     lines += ["", f"{name_for(names, 'label.settled-by')}:"]
     methods = settled.get("methods") or []
     if not methods:

@@ -6,7 +6,7 @@
 The screens of stage 7 conclusion that ask for a judgment carry three blocks built by the tools that read this table. The two blocks that show upstream text (the upstream text at the places the run's records point to, and where a pattern occurs and how often) go on the same screens; their names are in the stage 1 scope table.
 
 - **The block that says which judgment to look at first**. It gives, as values, the order the run decided and why each item is where it is, its burden, its marks and the assumptions it declares. **The run decides the order, so the screen shows it as the run's values**, and what is said on screen about the order can be held against the run's records.
-- **The block that says what the gate approves once**. It gives, as values, how many cells the script settled, how it settled them, which conditions were checked over every decided cell and how many cells each moved to be asked one at a time, and which files were sampled. **This one approval covers most of the package**, so what it covers has to be on screen as the run's values before it is asked for.
+- **The block that says what the gate approves once**. It gives, as values, how many cells the script settled, the license concluded for each unit you provide, and how the script settled the cells. It also gives which conditions were checked over every decided cell and how many cells each moved to be asked one at a time, and which files were sampled. **This one approval covers most of the package**, so what it covers has to be on screen as the run's values before it is asked for.
 - **The block of values the scanner read for one file**. It gives, as values, whether the scanner read the file, how many detections got a license name, how many did not and what they were, how many copyright notices there are, and how much of the file is license text. **The unit of each count belongs to the name** (the name says what is counted, such as "Detections with a license name", and the value is a bare number), so the tool holds no words of its own. **The run holds these five, so a screen that says them in its own words can disagree with them**: for a file with one detection that got no license name, saying "this file has no license detection at all".
 
 **Every word inside these blocks is in this table.** The two tools that build them (`scripts/render_conclusion_ranking.py` and `scripts/render_file_evidence.py`) read this table and keep no copy of it.
@@ -49,12 +49,15 @@ The cells the script settled and no condition moved are approved once, on a scre
 
 | Key | Name on screen | Origin |
 |---|---|---|
-| `title.settled` | What you approve once (the files the script settled) | The block title |
+| `title.settled` | What you approve once (what the script settled) | The block title |
 | `label.decided-cells` | Files the script decided | Every decided file cell this gate asks about, before the conditions were checked |
 | `label.not-asked-cells` | Files not asked about | Files neither built into a distribution unit nor the source of a licence's full text; the line under it says why |
 | `label.not-asked-undecided` | of which the script could not settle | Recorded as NOASSERTION, not asked |
 | `label.asked-cells` | Files asked one at a time | The cells on the screens before this one |
 | `label.settled-cells` | Files approved once | The cells this approval covers |
+| `label.units-settled` | Units you provide, approved once | The unit conclusions this approval covers; the obligations are worked out from them |
+| `label.units-alone` | Units you provide, asked by themselves (not in this approval) | The units whose license the script could not settle, or the person gave |
+| `label.unit` | Unit | The name declared in stage 1 scope |
 | `label.settled-by` | How the script settled them | One entry per way of settling, with the run's sentence for it |
 | `label.sampled` | Sampled | How many of that way's cells are in the sample |
 | `label.conditions` | Checked over every decided cell, and moved to be asked one at a time | The conditions under which a way of settling would be wrong |

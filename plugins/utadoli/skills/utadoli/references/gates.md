@@ -952,8 +952,9 @@ the screen to go back to). Do not take another. The ways:
   and asks again (The approver, above).
 - `write-and-report`, `propose-rewrite` -- stage 1 scope's per-item steps (The stage 1
   scope declaration gate, below).
-- `check-name`, `sample-wrong` -- stage 7 conclusion's checks of a name as it is
-  given and of a sampled file found wrong (that stage's SKILL.md, Gate).
+- `check-name`, `sample-wrong`, `unit-wrong` -- stage 7 conclusion's checks of a
+  name as it is given, of a sampled file found wrong and of a unit's license
+  found wrong (that stage's SKILL.md, Gate).
 - `send-back` -- nothing at this gate is recorded as approved; the run goes
   again from the stage the choice names (`scope`, `conclusion`, the stage that
   raised the exception, or the stage named on screen; on a screen whose

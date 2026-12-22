@@ -74,7 +74,8 @@ It does the following, in this order.
     ``conclusion/ranking``      the order the gate walks its decisions in,
                                 against the order the run settled.
     ``conclusion/settled``      what the gate approves once -- the cells the
-                                script settled, the conditions checked and the
+                                script settled, each unit's license, the
+                                conditions checked and the
                                 sample -- against the same order.
     ``conclusion/file-evidence`` what the run read for one file, against
                                 interpretation's and scan's results.

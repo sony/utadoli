@@ -29,8 +29,8 @@ prevent (the reader then meets the hardest items last).
 (``conclusion/settled``). It is a second view of the same ordering, built by the
 same renderer from the same name table, and it takes no argument the screen
 would have to say: it is rebuilt whole and compared the same way. A screen that
-shrank a count, dropped a condition that moved cells, or swapped a sampled file
-for one the run did not choose is held.
+shrank a count, changed a unit's license, dropped a condition that moved cells,
+or swapped a sampled file for one the run did not choose is held.
 
 What it does not do: grade the prose around the block. The prose beside it is
 the orchestrator's and is not judged here -- no LLM grading an LLM.

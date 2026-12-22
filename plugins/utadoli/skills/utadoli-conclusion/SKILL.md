@@ -410,7 +410,8 @@ last time, ok?" -- propose independently from this run's evidence.
    `scripts/render_conclusion_ranking.py --ordering <run>/gate-ordering/conclusion.json
    --settled --names <this skill>/references/screen-names.md` prints, unchanged,
    and after it the excerpt marker with `--path` for each sampled file.
-   The block says how many cells it covers, and how many files the gate does not ask about at
+   The block says how many cells it covers, which distribution units it covers
+   and the license concluded for each, and how many files the gate does not ask about at
    all and why (the line "Files not asked about"). It says how the script settled them: the run's sentence
    for each way, with its count and expressions, and the path of every file it
    covers under the expression concluded for it. It also gives the conditions checked over
@@ -419,17 +420,25 @@ last time, ok?" -- propose independently from this run's evidence.
    sample is the ordering's (at least one file per way of settling, at least
    three in all, in content-hash order): do not choose it, add to it or leave a
    file out. Outside the block, say in plain words that this one approval
-   covers every file counted there and that only the sampled files were opened.
+   covers every file counted there and the license of every unit listed there.
+   Say that the obligations are worked out from the units' licenses, and that
+   only the sampled files were opened.
    Also say that a file can still be wrong in a way none of the conditions looks for;
    the sample is what reaches that. The second screen asks only whether to
    approve them ([Approve]), closing on `render_gate_screen.py --screen
-   conclusion-settled-approve --run <run>` (the count is read from the
+   conclusion-settled-approve --run <run>` (the counts are read from the
    ordering).
    If the person finds a sampled file wrong, do not
    record a correction for it. Run the ordering again with
    `--sample-found-error <that way's reason code>`, place it, and walk the cells
    it now asks one at a time. That way of settling is not approved once in this
    run. Never put the settled cells to the person one group at a time.
+   If the person says a unit's license is wrong, check the license they give like
+   any other name (`--cell <the unit>`) and record it as an `override` on the
+   unit's cell. Run the ordering again with `--unit-answered <unit>`, place it,
+   and put up both screens again: the approval then covers what is left. Each
+   re-run of the ordering carries every `--sample-found-error` and
+   `--unit-answered` given before it in this gate.
 
    The auto-advance-gate exceptions carried since the last manual-approval gate
    (interpretation markers, aggregation `declared_vs_detected`) are not asked
@@ -777,12 +786,16 @@ annotation is carried in. The decision spec is
 `{decisions:[{id, content_hash?, concluded?, human_decision}], batch_approval:{human_decision},
 annotations:[...]}`; the
 decisions themselves stay the person's (the tool only applies them, never decides).
+
 `decisions` holds one entry for each cell the ordering asks one at a time and none
-for a cell it approves once; `batch_approval` holds the one approval (an `approve`).
-The tool writes into every file cell how it was taken (`human_decision.mode`:
-`individual` / `batch`, and for `batch` whether the file was `sampled`), so the file
-record says who approved each file and when, and fails closed when the spec and the
-ordering disagree.
+for a file cell it approves once; `batch_approval` holds the one approval (an `approve`).
+A unit the ordering approves once has an entry only when it was asked again after
+that approval (exit 6 below).
+The tool writes into every file and unit cell how it was taken (`human_decision.mode`:
+`individual` / `batch`, and for a `batch` file whether it was `sampled`). So the
+record says who approved each file and each unit, and when. It fails closed when
+the spec and the ordering disagree.
+
 The spec lives at `overrides/conclusion.json` in the run, put there by the
 orchestrator with `place_in_run.py place`, which archives any earlier version,
 copies it in, and registers it (`role: orchestrator-output`,

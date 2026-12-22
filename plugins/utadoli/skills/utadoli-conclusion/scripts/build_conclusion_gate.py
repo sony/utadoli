@@ -36,7 +36,8 @@ approval again after the stage was re-run stays with ``--gate-from-seq``.
   person's to dispose of, given in ``--dispositions``; one with neither a cell
   nor a disposition stops this tool.
 - ``displayed`` -- the items in the order the gate took them (the cells asked
-  one at a time, in the ordering's order, then the sampled cells, then any
+  one at a time, in the ordering's order, then the distribution units, then the
+  sampled cells, then any
   disposed exception not yet listed, so invariant I9 finds each), and the
   evidence: the run's own records the gate is built from, the files of the cells
   asked one at a time and of the sampled cells, and any file given in
@@ -249,8 +250,9 @@ def build(run, dispositions, extra_evidence, by, at):
              if item.get("asked") == "one-at-a-time" for c in item.get("cells") or []]
     sample = [c["id"]
               for c in (ordering.get("settled") or {}).get("sample") or []]
+    units = [u["id"] for u in (ordering.get("settled") or {}).get("units") or []]
     items = []
-    for rid in alone + sample + [row["ref_id"] for row in resolutions]:
+    for rid in alone + units + sample + [row["ref_id"] for row in resolutions]:
         if rid not in items:
             items.append(rid)
 

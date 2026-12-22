@@ -26,6 +26,10 @@
       "says": "Record no correction for the file. Run the ordering again with --sample-found-error for that way of settling, place it, and walk the cells it now asks one at a time.",
       "section": "utadoli-conclusion/SKILL.md#Gate"
     },
+    "unit-wrong": {
+      "says": "Check the license given for the unit as any name is checked (check_concluded_names.py, with the unit as --cell), and record it as an override on the unit's cell. Run the ordering again with --unit-answered for that unit, place it, and put up the two screens of what is approved once again.",
+      "section": "utadoli-conclusion/SKILL.md#Gate"
+    },
     "send-back": {
       "says": "Record nothing at this gate as approved: record the answer as this gate's entry with --gate-decision sent-back and --sent-back-to the stage the choice names (its 'stage'), in the same turn. The run goes again from that stage: say so, and take the re-run path the stage's guide gives for a send-back.",
       "section": "utadoli/references/gates.md#The question and the choices are printed (all gates)"
@@ -307,12 +311,16 @@
       "key": "conclusion-settled-approve",
       "stage": "conclusion",
       "label": "Approve",
-      "question": ["Approve the {count} files counted above as one approval?"],
+      "question": ["Approve what is counted above as one approval (files: {count}, units",
+                   "you provide: {units})?"],
       "choices": [
         {"key": "approve", "then": "go-on",
          "lines": ["Approve them."]},
         {"key": "sample-wrong", "then": "sample-wrong",
-         "lines": ["A sampled file is wrong. Say which."]}
+         "lines": ["A sampled file is wrong. Say which."]},
+        {"key": "unit-wrong", "then": "unit-wrong",
+         "lines": ["The license of a unit you provide is wrong. Say which unit, and",
+                   "its license."]}
       ]
     },
     {

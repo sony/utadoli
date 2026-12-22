@@ -55,7 +55,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "concluded", "status", "machine_reason_code", "evidence"],
-      "description": "One cell after finalizing. The identity is path + content_hash for file, unit for unit, and id only for package. concluded is a concrete license expression or NONE (no null, NOASSERTION, or unresolved OR remains) on every cell the gate asks about; a cell with gate_scope outside is not asked, keeps the script's value and status, and has no human_decision. Cells a person touched have human_decision (decided cells nobody touched are approval only, and human_decision may be omitted).",
+      "description": "One cell after finalizing. The identity is path + content_hash for file, unit for unit, and id only for package. concluded is a concrete license expression or NONE (no null, NOASSERTION, or unresolved OR remains) on every cell the gate asks about. A cell with gate_scope outside is not asked, keeps the script's value and status, and has no human_decision. Cells a person touched have human_decision. A decided file or unit cell approved once with the others carries that approval (mode batch). Without a gate ordering, a decided cell nobody touched may omit it.",
       "properties": {
         "id": { "type": "string", "description": "Stable id matching the cell in the script output." },
         "path": { "type": "string", "description": "Relative path, for a file cell." },
@@ -117,8 +117,8 @@
         "note": { "type": "string", "description": "The reason the person confirmed (the human layer of the two-layer reasons). Whether the sentence is still the run's draft is in wording_ref.kept_as_drafted." },
         "wording_ref": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/wordingRef" },
         "reference": { "type": "string", "description": "Reference to a tracking item (a ticket, etc.) (optional)." },
-        "mode": { "enum": ["individual", "batch"], "description": "How the person took this file cell at the gate (written by apply_conclusion_overrides.py from the gate ordering). individual = asked about this cell by itself (it needed a value, or a condition under which the script's way of settling it would be wrong was met). batch = approved once with every other cell the script settled, after the gate showed how they were settled, which conditions were checked, and a sample. Optional: absent on unit and package cells." },
-        "sampled": { "type": "boolean", "description": "With mode batch only: whether this cell was among the files the gate ordering sampled for the person to check in the files themselves before the one approval. false means the person approved it without its file being opened at this gate." },
+        "mode": { "enum": ["individual", "batch"], "description": "How the person took this file or unit cell at the gate (written by apply_conclusion_overrides.py from the gate ordering). individual = asked about this cell by itself (it needed a value, or a condition under which the script's way of settling it would be wrong was met). batch = approved once with every other cell the script settled, after the gate showed how they were settled, which conditions were checked, a sample, and each distribution unit's conclusion. Optional: absent on the package cell." },
+        "sampled": { "type": "boolean", "description": "With mode batch on a file cell only: whether this cell was among the files the gate ordering sampled for the person to check in the files themselves before the one approval. false means the person approved it without its file being opened at this gate." },
         "outside_list": {
           "type": "array",
           "uniqueItems": true,
