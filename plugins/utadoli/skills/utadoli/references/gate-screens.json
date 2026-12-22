@@ -413,7 +413,8 @@
         {"key": "back-to-scope", "then": "send-back", "stage": "scope",
          "lines": ["Send it back to the scope declaration, to declare the value."]},
         {"key": "accept", "then": "go-on",
-         "lines": ["Accept it: an obligation only that value would select stays unfired."]}
+         "lines": ["Accept it: the obligations stay as listed. The unknown value was read",
+                   "as the answer under which more obligations apply."]}
       ]
     },
     {

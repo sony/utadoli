@@ -1079,8 +1079,8 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
     if reasons:
         status = "blocked"
     else:
-        for key, value in usage.items():
-            if isinstance(value, str) and value.startswith("unknown-"):
+        for key, value in scope_usage.values(usage).items():
+            if scope_usage.is_unknown(value):
                 reasons.append(f"usage-unknown: {key}={value}")
         # An open choice (EITHER / OR) does not hold the gate: which way the
         # provider takes is how the software is provided, which no file in the
@@ -1114,6 +1114,11 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
         "obligations_resolved": obligations,
         "actions": aggregate_actions(obligations),
     }
+    # The one optional item: written only when it was declared, so that an item
+    # nobody has decided is not read as a declared no.
+    user_product = scope_usage.value_of(usage, "user-product")
+    if user_product is not None:
+        out["selection"]["from"]["user-product"] = user_product
     if choices:
         out["choices"] = choices
     if notices:

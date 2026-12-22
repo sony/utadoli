@@ -234,14 +234,33 @@
         "from": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The scope usage declaration that selected the USE CASE and IF.",
+          "description": "The scope usage declaration that selected the USE CASE and IF, each value as stage 1 declared it. A string starting with unknown- is a person recording that they do not know; this stage reads it as the answer under which more obligations apply, and holds the gate at needs-decision.",
           "properties": {
             "distribution-form": { "enum": ["source", "binary", "source-and-binary"] },
-            "coupling": { "enum": ["mere-aggregation", "process-call", "dynamic-link", "static-link", "source-integration"] },
-            "partner": { "enum": ["proprietary", "other-oss", "standalone"] },
-            "modified": { "type": "boolean" },
-            "distribution": { "enum": ["external", "internal", "none"] },
-            "network-service": { "type": "boolean" }
+            "coupling": {
+              "anyOf": [
+                { "enum": ["mere-aggregation", "process-call", "dynamic-link", "static-link", "source-integration"] },
+                { "type": "string", "pattern": "^unknown-.+$" }
+              ]
+            },
+            "partner": {
+              "anyOf": [
+                { "enum": ["proprietary", "other-oss", "standalone"] },
+                { "type": "string", "pattern": "^unknown-.+$" }
+              ]
+            },
+            "modified": { "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "^unknown-.+$" } ] },
+            "distribution": {
+              "anyOf": [
+                { "enum": ["external", "internal", "none"] },
+                { "type": "string", "pattern": "^unknown-.+$" }
+              ]
+            },
+            "network-service": { "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "^unknown-.+$" } ] },
+            "user-product": {
+              "description": "Written only when stage 1 declared it. Not written means nobody has decided yet, which is not a declared false.",
+              "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "^unknown-.+$" } ]
+            }
           }
         }
       }
