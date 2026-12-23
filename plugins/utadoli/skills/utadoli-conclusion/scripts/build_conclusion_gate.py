@@ -114,9 +114,18 @@ def gate_open_refs(manifest, carried):
 def outside_lines(run):
     """The block the person reads on the [For information] screen: how many
     carried exceptions name a cell this gate does not ask about, and on which
-    files. Printed by the tool so that the run does not restate the list."""
+    files. Printed by the tool so that the run does not restate the list.
+
+    The screen comes up before the decision spec is placed in the run. A person
+    decides a cell outside the gate's scope only when the final is assembled from
+    that spec (``apply_conclusion_overrides.py``, exit 7), so with no spec yet
+    none of them is decided."""
     manifest = load(run / "manifest.json")
-    machine, ordering, spec = load(run / MACHINE), load(run / ORDERING), load(run / DECISIONS)
+    machine, ordering = load(run / MACHINE), load(run / ORDERING)
+    try:
+        spec = load(run / DECISIONS)
+    except FileNotFoundError:
+        spec = {"decisions": []}
     cells, by_path, decided, _how = cell_tables(machine, spec, ordering)
     counts = {}
     for rid, ref in gate_open_refs(manifest, machine.get("carried_exceptions") or []).items():
