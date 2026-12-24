@@ -27,6 +27,13 @@ Its population is the obligation database's licenses -- the ones this run can
 actually weigh. An id outside it cannot be ranked at all (its obligations are
 unreadable), which is a band of its own at the gates rather than a rung here.
 
+**The table follows the declaration.** When stage 1 is answered again, or a
+fixed version of the plugin is installed, the table is built again over the one
+in the run: the version that was there moves to the run's `.history/`
+(place_in_run.py) and is not lost. The reference data does not move during a run,
+so a table built from another obligation database, other categories or another
+license policy is refused.
+
   build_license_ranking.py --obligation-db .work/obligations/osloc/<ver> \
       [--categories .work/license-categories/scancode/<ver>/categories.json] \
       [--scope <run>/distribution-scope.yaml] \
@@ -36,19 +43,22 @@ unreadable), which is a band of its own at the gates rather than a rung here.
 Every optional input is optional in the same sense as in `order_gate_items.py`:
 absent, the ranking is made from less and the output says so.
 
-Standard library only (runs with the container python3); reads only, apart from
---out.
+Standard library only (runs with the container python3); writes only --out, and
+the version it replaces into the run's `.history/`.
 """
 import argparse
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import license_tier  # noqa: E402
 import order_gate_items  # noqa: E402  (its scope reader, so both read alike)
+import place_in_run  # noqa: E402
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.1.0"
 
 
 def licenses_in(db_dir):
@@ -96,6 +106,85 @@ def use_cases_of(lic, db_dir, usage, policy):
             "normalized": read["normalized"],
             "unread": read["unread"],
             "fires_when": fires}
+
+
+def file_hash(path):
+    """The content hash of one input file, or None when it was not given."""
+    return ("sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            if path else None)
+
+
+def db_hash(db_dir):
+    """One hash over the obligation database's files, names included."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(db_dir).glob("*.json")):
+        digest.update(f"{path.name}\0".encode("utf-8"))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return "sha256:" + digest.hexdigest()
+
+
+def moved_reference(old, new):
+    """Which reference data the table in the run was built from differs, or None.
+
+    Compared by content hash where the older table recorded one, and by the
+    fields it does hold where it did not.
+    """
+    old_db, new_db = old.get("obligation_db") or {}, new["obligation_db"]
+    for key in ("version", "content_hash"):
+        if key in old_db and old_db[key] != new_db[key]:
+            return "the obligation database"
+    for key, name in (("categories", "the license categories"),
+                      ("categories_hash", "the license categories"),
+                      ("license_policy", "the license policy"),
+                      ("license_policy_hash", "the license policy")):
+        if key in old and old[key] != new[key]:
+            return name
+    return None
+
+
+def seq_of(run, old):
+    """The ledger entry of the stage 1 approval the table was built after.
+
+    The table records the declaration's content hash, which that entry holds as
+    its ``scope`` input. An older table does not: when stage 1 has been approved again
+    since, it belongs to the entry before the last.
+    """
+    entries = [entry for entry in
+               json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+               .get("ledger", []) if entry.get("stage") == "scope"]
+    if not entries:
+        return None
+    for entry in reversed(entries):
+        declared = (entry.get("inputs") or {}).get("scope") or {}
+        if old.get("scope_hash") and declared.get("value") == old["scope_hash"]:
+            return entry.get("seq")
+    return entries[-2 if len(entries) > 1 else -1].get("seq")
+
+
+def replace_table(out_path, text, old, new):
+    """Put a table built from a changed declaration over the one in the run."""
+    moved = moved_reference(old, new)
+    if moved:
+        sys.exit(f"build_license_ranking: {out_path} was built from another "
+                 f"version of {moved}, which does not move during a run -- "
+                 "fail closed")
+    run = out_path.resolve().parent.parent
+    if not (run / "manifest.json").is_file():
+        sys.exit(f"build_license_ranking: {out_path} already holds a different "
+                 "table and is not inside a run, so there is no record to keep "
+                 "it in -- fail closed")
+    tmp = out_path.with_name(out_path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        plan = place_in_run.plan_archive(
+            run, out_path.resolve().relative_to(run).as_posix(),
+            seq=seq_of(run, old))
+        place_in_run.apply_archive(run, plan)
+    except place_in_run.PlaceError as error:
+        tmp.unlink(missing_ok=True)
+        sys.exit(f"build_license_ranking: {error} -- fail closed")
+    os.replace(tmp, out_path)
+    return plan["to"]
 
 
 def rank(db_dir, categories, usage, policy):
@@ -194,9 +283,8 @@ def main(argv=None):
 
     out_path = Path(args.out)
     if out_path.exists():
-        # Reference data is fixed for the life of a run, like the four sets
-        # fetched when it opens: an identical rebuild is a no-op, a differing
-        # one means the inputs moved mid-run and is refused.
+        # An identical rebuild is a no-op. A differing one is put in its place
+        # only when what moved is the declaration or this tool (replace_table).
         existing = out_path.read_text(encoding="utf-8")
     else:
         existing = None
@@ -208,10 +296,14 @@ def main(argv=None):
         "based_on": {
             "obligation_db": {"version": db_version(db_dir),
                               "path": str(db_dir),
+                              "content_hash": db_hash(db_dir),
                               "licenses": len(judged)},
+            "scope_hash": file_hash(args.scope),
             "categories": bool(categories),
+            "categories_hash": file_hash(args.categories),
             "usage_declared": sorted(usage) if usage else [],
             "license_policy": sorted(policy) if policy else [],
+            "license_policy_hash": file_hash(args.license_policy),
         },
         "burden_order": [b for b, _ in sorted(license_tier.BURDEN_ORDER.items(),
                                               key=lambda kv: kv[1])],
@@ -221,11 +313,13 @@ def main(argv=None):
     }
     text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
     if existing is not None and existing != text:
-        sys.exit(f"build_license_ranking: {out_path} already holds a different "
-                 "table -- the inputs moved while this run was open; "
-                 "fail closed")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(text, encoding="utf-8")
+        archived = replace_table(out_path, text,
+                                 json.loads(existing).get("based_on") or {},
+                                 document["based_on"])
+        print(f"the table that was there -> {archived}")
+    else:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8")
     print(f"{len(judged)} license(s) in {len(groups)} rank(s) -> {out_path}")
     return 0
 

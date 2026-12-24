@@ -158,8 +158,8 @@ every coordinate.
   verdict-record.json        what the final gate decided, signed or not
   attestation-record.json    the signed sign-off (only when the verdict is signed)
   overrides/<stage>.json     the person's decisions, re-applied on a re-run (orchestrator-output)
-  reference/license-ranking.json  the whole license ranking for this run's usage, built once
-                             after stage 1's approval (orchestrator-output)
+  reference/license-ranking.json  the whole license ranking for this run's usage, built after
+                             each approval of stage 1 (orchestrator-output)
   gate-ordering/conclusion.json   the order stage 7's gate presented its decision points in
                              (orchestrator-output)
   .staging/                  temporary outputs; finalize renames into place (write-once)
@@ -238,12 +238,16 @@ which decision point the reader met first.
 holds one file: the license ranking (`license-ranking.json`), which the
 orchestrator builds from the obligation DB, the scanner's categories and stage
 1's usage declaration — three inputs, none of which depends on what the run
-detected. That is why it is neither a stage output nor a check: it is this run's
-own copy of reference data, and keeping it is what makes "why was it shown in
+detected. That is why it is neither a stage output nor a check. It is this run's
+own copy of reference data. Keeping it is what makes "why was it shown in
 that order" answerable after the run is closed. It does **not** go through
-`place_in_run.py`: it is written once, and `build_license_ranking.py` refuses to
-overwrite it with anything different, so write-once holds at the tool rather than
-at the door. Register it with `manifest.py add-files`.
+`place_in_run.py place`: `build_license_ranking.py` writes it. Run the script
+again when the scope declaration is answered again, or when a fixed version of
+the plugin is installed. It moves the version that was there to `.history/`,
+under the seq of the scope entry it was built after, and puts the new one in its
+place. It refuses a table built from another obligation database, other
+categories or another license policy, because those do not move during a run.
+Register the file with `manifest.py add-files` each time.
 
 **A check report is written into `checks/` only when the final gate rests on it.**
 The two input checks are read-only and may be run earlier, to say whether the final
