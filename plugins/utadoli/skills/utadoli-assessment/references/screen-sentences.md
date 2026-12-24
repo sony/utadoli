@@ -57,11 +57,14 @@ Every word the obligation block contains of its own: the wording shown for each 
 | `state.none` | none | An absence is said as a value, not left silent |
 | `heading.not-fired` | Conditions the declaration did not meet | Conditions answered false are given as values too |
 | `state.none-not-fired` | no condition was ruled out by the declaration | Having no false answer is a value too |
+| `heading.not-distributed` | By your answers, no copies are distributed, so the obligations that come with distribution are not listed | The number after it is how many the declaration left out |
 | `label.declared-from` | Declaration answered false | Points to the declaration that ruled it out |
 | `label.actions-under-condition` | Actions under this condition | Names what did not arise |
 | `label.obligations-if-true` | Obligations that arise if this condition is true | A count is given with what it counts |
 
 **Conditions the declaration did not meet are shown too**. When the obligation data has a condition and the usage declaration answers it "no", no obligation under it arises. When it is true the condition's name is shown, and when it cannot be evaluated a notice is shown, but **only a "no" left nothing behind**. A reader looking at a screen with few obligations then cannot tell whether that is the nature of the license or the result of one declaration. Four things are shown: the condition's name, the licenses that have it, where the declaration that answered no is, and the actions and the number of obligations under it. When there are none, "no condition was ruled out by the declaration" is shown as a value. What is counted is the obligations that would arise if this condition alone were true, which is not the number that comes back when the declaration is flipped (nested conditions can read the same declaration). An action named under the condition may also arise from other obligations.
+
+**A declaration that no copies are distributed is said first, with a number.** The use cases that come with distribution then do not fire, and the number is how many obligations would be listed under them if the declaration said copies are distributed, everything else as declared. It is printed even when it is 0. In such a run "no condition was ruled out by the declaration" is not printed.
 
 **For an obligation sent to a person, why it is before a person is said first**. One the table sent to a person on purpose and one that came to a person only because the table has no row look the same on screen, as one line, but they are not the same situation. The second has no action assigned anywhere, so no one is looking at that obligation. **Conditions on how it is met with no action assigned are said the same way**: when there are none, "none" is shown as a value. An attribute with no row changes no action, so silence would make the obligation read lighter than it is.
 

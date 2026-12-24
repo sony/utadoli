@@ -102,7 +102,7 @@ finalizes, records the ledger, and runs the gate (orchestrator
   the call is refused (exit 2), never a silent pass. It yields **two** checks, because only part
   of a declaration is comparable at all. Five declared values state facts about
   how the package is used and provided, and no file in this run holds any of
-  them. They say who receives a copy, what it is combined with, and whether the
+  them. They say whether copies are distributed, what it is combined with, and whether the
   function is offered over a network. They also say whether it is provided inside a consumer device,
   and which form the provided software links against. Those are a `manual` check of their own rather than a sentence inside the
   automatic one, so the person signing confirms them against how the package is used and provided instead
@@ -452,7 +452,7 @@ confirmed (`kept_as_drafted`), not as a sentence they wrote. The exception is a 
 on the file's `my_own_words` line as their own words (`given_by_person`),
 which only they write.
 
-**The five values no file in the run records get a screen of their own, labelled [Reply needed].** They are the `manual` half of the declaration-against-build check (Inputs, above): who receives a copy, what it is combined with, whether the function is offered over a network, whether it is provided inside a consumer device, and which form the provided software links against. An answer settles them, which is what that label means and what separates this screen from the run-stopping one the orchestrator puts up before interpretation (`references/gates.md`, Putting a gate on screen). Five things belong on it.
+**The five values no file in the run records get a screen of their own, labelled [Reply needed].** They are the `manual` half of the declaration-against-build check (Inputs, above). The first three are whether copies are distributed, what it is combined with, and whether the function is offered over a network. The other two are whether it is provided inside a consumer device, and which form the provided software links against. An answer settles them, which is what that label means and what separates this screen from the run-stopping one the orchestrator puts up before interpretation (`references/gates.md`, Putting a gate on screen). Five things belong on it.
 
 - **Do not compose the list of five.** Run the orchestrator's
   `scripts/render_scope.py --block scope/unverified --scope <the run's

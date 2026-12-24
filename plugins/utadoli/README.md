@@ -90,7 +90,7 @@ A run leaves these jobs to you and to your own process.
   the runs for everything you provide are brought together outside it.
 - **Checking the facts about how you use and provide the package** that a
   run does not compare,
-  such as who receives it. Stage 8 assessment names them.
+  such as whether you distribute copies of it. Stage 8 assessment names them.
 - **Taking the actions the obligations call for** beyond what the run's
   `report/` carries.
 - **Checking your own build.** If you provide binaries from your own build
@@ -432,9 +432,9 @@ hash matches.
   listed. `report/` carries the notices and license texts; any other action
   they call for is taken outside the run,
   when you provide it. Stage 8 assessment also names the facts about your use that
-  the run did not compare. These include who receives it, whether it is
-  offered over a network and how it links the package. Check those against
-  how you use and provide it.
+  the run did not compare. These include whether you distribute copies of
+  it, whether it is offered over a network and how it links the package.
+  Check those against how you use and provide it.
 - **Everything you provide.** Every run's `report/` holds files of the same names,
   such as `ATTRIBUTION_NOTICES.txt`, so files gathered from several runs into
   one directory overwrite each other, and a package's notices can be lost

@@ -170,6 +170,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import license_tier  # noqa: E402
+import scope_usage  # noqa: E402
 
 # Cells that are never merged into a batch (the conclusion gate's own rule).
 ALWAYS_ALONE = {"confident-detection-over-inheritance"}
@@ -334,6 +335,16 @@ def read_usage(scope_path):
             usage[key.strip()] = (True if value in ("true", "True")
                                   else False if value in ("false", "False")
                                   else value.strip("\"'"))
+    return usage
+
+
+def checked_usage(scope_path, tool):
+    """``read_usage``, stopping where a value of the declaration is refused."""
+    usage = read_usage(scope_path)
+    try:
+        scope_usage.values(usage)
+    except scope_usage.UsageError as error:
+        sys.exit(f"{tool}: {scope_path}: {error} -- fail closed")
     return usage
 
 
@@ -766,7 +777,7 @@ def assessment_items(assessment, db_dir, categories, usage, policy):
     return items
 
 
-def finish(items):
+def finish(items, usage):
     """Sort, rank, and say why each item is where it is.
 
     Items agreeing on every axis take the same rank and say how many share it,
@@ -779,7 +790,7 @@ def finish(items):
         if key != previous:
             rank, previous = rank + 1, key
         where = item.pop("_where")
-        reason = f"{where}; {license_tier.says(item['burden'])}"
+        reason = f"{where}; {license_tier.says(item['burden'], usage)}"
         combination = item.get("unit_combination")
         if combination:
             # First, because it is the reason this row is where it is.
@@ -983,7 +994,7 @@ def main(argv=None):
     if not db_dir.is_dir():
         sys.exit(f"order_gate_items: obligation DB dir not found: {db_dir} -- fail closed")
     categories = license_tier.load_categories(args.categories)
-    usage = read_usage(args.scope)
+    usage = checked_usage(args.scope, "order_gate_items")
     policy = license_tier.load_policy(args.license_policy)
 
     matrix, matrix_pin = None, None
@@ -1021,7 +1032,7 @@ def main(argv=None):
                 # The site's timestamp, as stage 8 records it.
                 "compatibility_matrix": (
                     matrix_pin.get("timestamp") if matrix_pin else None)}
-    items = finish(items)
+    items = finish(items, usage)
     if args.ranking:
         based_on["ranking"] = check_against_ranking(items, Path(args.ranking))
     if args.conclusion:

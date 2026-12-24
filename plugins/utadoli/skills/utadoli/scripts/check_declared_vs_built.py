@@ -10,7 +10,7 @@ gap this script closes -- a wrong value "produces a clean-looking run with the
 wrong obligation set, and no later stage can catch it".
 
 **What can be compared, and what cannot.** Four of the six `usage` values state
-facts about *what you provide*, not about this run: who receives a copy, what it is
+facts about *what you provide*, not about this run: whether copies are distributed, what it is
 combined with, whether the function is offered over a network, whether it is provided
 built into a User Product as GPLv3 section 6 defines it (broadly, a product
 for consumers or for the home). No file in the
@@ -102,7 +102,7 @@ COMPARES = {
 
 # The values the run cannot see, with the reason the report carries verbatim.
 NOT_CHECKABLE = {
-    "distribution": "who receives a copy is a fact about how you provide it, "
+    "distribution": "whether you distribute copies is a fact about how you provide it, "
                     "which no file in this run records",
     "partner": "what the component is combined with is a fact about what you provide, "
                "which no file in this run records",
@@ -274,6 +274,11 @@ def main(argv=None):
         return 2
 
     scope = load_yaml(scope_path)
+    try:
+        scope_usage.values(scope.get("usage"))
+    except scope_usage.UsageError as error:
+        print(f"error: {scope_path}: {error}", file=sys.stderr)
+        return 2
     sources = [{"path": str(scope_path.relative_to(run)),
                 "content_hash": content_hash(scope_path)}]
 

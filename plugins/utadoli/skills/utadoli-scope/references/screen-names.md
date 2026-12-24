@@ -15,7 +15,7 @@ Explanations, reasons, fixes and cautions are **written by the orchestrator outs
 |---|---|---|
 | `item.usage.modified` | Upstream source modified | `usage.modified` in the declaration schema |
 | `item.usage.coupling` | How it is combined | `usage.coupling` in the declaration schema |
-| `item.usage.distribution` | Who receives copies | `usage.distribution` in the declaration schema |
+| `item.usage.distribution` | Distribution of copies | `usage.distribution` in the declaration schema |
 | `item.usage.partner` | What it is combined with | `usage.partner` in the declaration schema |
 | `item.usage.network-service` | Offered over a network | `usage.network-service` in the declaration schema |
 | `item.usage.user-product` | Built into a consumer device | `usage.user-product` in the declaration schema |
@@ -33,9 +33,8 @@ The same `true` means different things for different items, so a row is kept for
 | `value.usage.coupling.dynamic-link` | dynamically linked | `couplingValue` in the declaration schema |
 | `value.usage.coupling.static-link` | statically linked | `couplingValue` in the declaration schema |
 | `value.usage.coupling.source-integration` | source copied in | `couplingValue` in the declaration schema |
-| `value.usage.distribution.external` | outside the organization | `distributionValue` in the declaration schema |
-| `value.usage.distribution.internal` | inside the organization only | `distributionValue` in the declaration schema |
-| `value.usage.distribution.none` | no one receives a copy | `distributionValue` in the declaration schema |
+| `value.usage.distribution.external` | copies are distributed | `distributionValue` in the declaration schema |
+| `value.usage.distribution.none` | no copies are distributed | `distributionValue` in the declaration schema |
 | `value.usage.partner.proprietary` | own non-public code | `partnerValue` in the declaration schema |
 | `value.usage.partner.other-oss` | other OSS | `partnerValue` in the declaration schema |
 | `value.usage.partner.standalone` | nothing (standalone) | `partnerValue` in the declaration schema |
@@ -56,7 +55,7 @@ The same `true` means different things for different items, so a row is kept for
 | Key | Name on screen | Origin |
 |---|---|---|
 | `why.coupling` | which form is linked against is a fact about what you provide | the list in the comparison check |
-| `why.distribution` | who receives copies is a fact about how you provide it | the list in the comparison check |
+| `why.distribution` | whether you distribute copies is a fact about how you provide it | the list in the comparison check |
 | `why.partner` | what it is combined with is a fact about what you provide | the list in the comparison check |
 | `why.network-service` | whether it is offered over a network is a fact about how what you provide is operated | the list in the comparison check |
 | `why.user-product` | whether it goes into a consumer device is a fact about what you provide | the list in the comparison check |

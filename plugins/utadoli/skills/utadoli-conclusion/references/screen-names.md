@@ -96,7 +96,7 @@ An assumption (`assumptions`) and an organization policy (`policy`) are made of 
 | `burden.own-source` | Disclose your own non-public source | A burden: copyleft over the combined work, actually combined with your non-public source |
 | `burden.oss-source` | Disclose that OSS's source only | A burden: copyleft that stops at the component, the LGPL linked dynamically, or plain bundling |
 | `burden.notices` | No source to disclose; other terms apply | A burden: a license with no reciprocity (permissive). The name lists no terms: what the license asks differs with how a copy goes out, and the obligations screen reads it from the obligation data |
-| `burden.none` | Nothing to do | A burden: no obligation fires, or the run does not distribute |
+| `burden.none` | No obligation is listed | A burden: no obligation in the obligation data fires, or the run declares that no copies are distributed. The name says what the list holds, not what the license asks |
 
 ## Values the scanner read for one file
 

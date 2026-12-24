@@ -57,6 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import license_tier  # noqa: E402
 import order_gate_items  # noqa: E402  (its scope reader, so both read alike)
 import place_in_run  # noqa: E402
+import scope_usage  # noqa: E402
 
 TOOL_VERSION = "1.1.0"
 
@@ -92,20 +93,31 @@ def use_cases_of(lic, db_dir, usage, policy):
     one thing: the delivery form belongs to a distribution unit, not to the run.
     There are exactly three of them and scope gives them no "unknown" (the
     schema says so), so all three are written out and stage 8 picks its unit's.
+
+    A run whose declaration says no copies are distributed also gets
+    ``fires_if_distributed``: the same reading with distribution as external and
+    the rest as declared. Stage 8 counts from it what that answer leaves off the
+    list, without reading a key itself.
     """
     body = license_tier.checklist_of(lic, db_dir) or {}
     couplings, _ = license_tier.combining_couplings_for(lic, policy)
     raw_text, _ = license_tier.raw_checklist_of(lic, db_dir)
     read = license_tier.firing_scenes(body, usage, None, couplings, raw_text)
-    fires = {}
-    for form in DELIVERY_FORMS:
-        fires[form] = license_tier.firing_scenes(
-            body, usage, form, couplings)["fired"]
+
+    def fires(declared):
+        return {form: license_tier.firing_scenes(body, declared, form,
+                                                 couplings)["fired"]
+                for form in DELIVERY_FORMS}
+
+    left_out = {}
+    if scope_usage.value_of(usage, "distribution") == "none":
+        left_out["fires_if_distributed"] = fires(
+            {**usage, "distribution": "external"})
     return {"keys": sorted(body.get("USE CASE") or {}),
             "scenes": read["scenes"],
             "normalized": read["normalized"],
             "unread": read["unread"],
-            "fires_when": fires}
+            "fires_when": fires(usage), **left_out}
 
 
 def file_hash(path):
@@ -226,7 +238,7 @@ def rank(db_dir, categories, usage, policy):
             groups[key] = {"key": key, "sort": entry["_sort"],
                            "burden": entry["burden"],
                            "firing_marks": list(entry["firing_marks"]),
-                           "says": license_tier.says(entry["burden"]),
+                           "says": license_tier.says(entry["burden"], usage),
                            "licenses": []}
             order.append(key)
         groups[key]["licenses"].append(lic)
@@ -263,7 +275,7 @@ def main(argv=None):
         sys.exit("build_license_ranking: obligation DB dir not found: "
                  f"{db_dir} -- fail closed")
     categories = license_tier.load_categories(args.categories)
-    usage = order_gate_items.read_usage(args.scope)
+    usage = order_gate_items.checked_usage(args.scope, "build_license_ranking")
     policy = license_tier.load_policy(args.license_policy)
     groups, judged = rank(db_dir, categories, usage, policy)
     # Fail closed on USE CASE wording this cannot place. Firing nothing looks

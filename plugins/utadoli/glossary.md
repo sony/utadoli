@@ -25,7 +25,7 @@ This glossary defines the terms used by the `utadoli` pipeline. Each entry gives
 
 > **what the recipient receives** -- The part of a run's artifacts that goes to whoever receives what you provide (the contents of `report/`: attribution notices, license texts, SBOMs, the guide and the report). A self-describing binary is not part of it: it is the provided bytes themselves, kept in `supplied/` beside `report/`. The rest of a run's artifacts (stage outputs, the ledger, screens, check results) is for the person who ran it and for auditors, and is not handed over. Source: Specific to this pipeline.
 
-> **distribution** -- Something that someone distributes to others. Always write whose distribution it is ("the upstream distribution" for what the OSS under examination distributed, "the distribution of what you provide"). Not used for this tool itself (that is the shipped set), nor for what the recipient receives. In licensing, "distribution" normally means something handed to others, so without a qualifier it is unclear whose distribution is meant. The field `usage.distribution` in the usage declaration is a different thing: where copies go (see `usage.distribution`). Source: General term.
+> **distribution** -- Something that someone distributes to others. Always write whose distribution it is ("the upstream distribution" for what the OSS under examination distributed, "the distribution of what you provide"). Not used for this tool itself (that is the shipped set), nor for what the recipient receives. In licensing, "distribution" normally means something handed to others, so without a qualifier it is unclear whose distribution is meant. The field `usage.distribution` in the usage declaration is a different thing: whether copies are distributed (see `usage.distribution`). Source: General term.
 
 > **marketplace** -- A catalog that lists plugins. Source: The catalog mechanism of the agent runtime.
 
@@ -249,9 +249,9 @@ This pipeline separates four parties that decide things: external data, determin
 >
 > In practice the form of delivery changes which obligations the run lists. The OSADL Open Source License Obligations Checklists (OSLOC) set source delivery and binary delivery apart as separate USE CASEs, each with its own obligations. For some licenses, binary delivery carries obligations about the source (providing it, or a written offer). Getting this value wrong changes the whole obligation list. Source: The USE CASEs of OSADL OSLOC (source distribution, binary distribution). Specific to this pipeline.
 
-> **`usage.distribution`** -- Whether a distribution unit is distributed externally (`external`), kept inside the organization (`internal`), or conveyed to nobody at all (`none`). The default is `external`. For `internal` and `none`, this tool fires none of the obligations that conveying a copy triggers (a default of this tool, not a reading of any license).
+> **`usage.distribution`** -- Whether copies are distributed: `external` (copies are distributed) or `none` (no copies are distributed). The default is `external`. With `none`, the obligations that come with distribution are not listed, and the run says how many that is.
 >
-> In practice this value says whether copies of what you provide leave the organization. If the unit is later provided outside the organization, the value has to be changed and the run done again, or the obligations that conveying a copy triggers stay unlisted. Source: Specific to this pipeline.
+> In practice this is what the person answered to "Do you distribute copies of this software?". What counts as distribution depends on the license and on the law that applies. If copies are distributed later, the value has to be changed and the run done again, or the obligations that come with distribution stay unlisted. Source: Specific to this pipeline.
 
 > **`modified`** -- Whether the source has changed against the pristine upstream (edit, add, delete, or patch). Build flags (configure/make arguments, environment variables) are excluded; those belong to `scope.build`.
 >
@@ -259,7 +259,7 @@ This pipeline separates four parties that decide things: external data, determin
 
 > **`network-service`** -- Whether a distribution unit is offered to users over a network.
 >
-> In practice this value is the only way the run lists what OSLOC files under its Network service use case. For a unit that only runs on a server, with no copy handed over, those entries are listed only when this value is set. Source: The Network service use case of OSADL OSLOC. Specific to this pipeline.
+> In practice this value is the only way the run lists what OSLOC files under its Network service use case. Those entries are listed only when this value is set. Source: The Network service use case of OSADL OSLOC. Specific to this pipeline.
 
 > **license compatibility** -- A directional judgment of whether co-existing licenses are mutually compatible. Uses OSADL's five values (`YES`, `NO`, `UNKNOWN`, `CHECKDEP`, `UNDEF`). Source: The OSADL compatibility matrix.
 

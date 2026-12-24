@@ -110,8 +110,7 @@ KEYS = (
     "value.usage.coupling.mere-aggregation", "value.usage.coupling.process-call",
     "value.usage.coupling.dynamic-link", "value.usage.coupling.static-link",
     "value.usage.coupling.source-integration",
-    "value.usage.distribution.external", "value.usage.distribution.internal",
-    "value.usage.distribution.none",
+    "value.usage.distribution.external", "value.usage.distribution.none",
     "value.usage.partner.proprietary", "value.usage.partner.other-oss",
     "value.usage.partner.standalone",
     "value.usage.network-service.true", "value.usage.network-service.false",
@@ -397,16 +396,6 @@ def render_line(scope, names, item=None, answer=None, choices=None):
     return line, [part for _, part in said]
 
 
-def choice_lines(screen):
-    """The question and the numbered choices, as they go on screen."""
-    out = [screen["question"], ""]
-    for number, choice in enumerate(screen["choices"], start=1):
-        head = f"  {number}. "
-        out.append(head + choice["lines"][0])
-        out += [" " * len(head) + line for line in choice["lines"][1:]]
-    return out
-
-
 def patch_step(scope):
     """The first confirmed build step that applies a patch, or ``None``."""
     import yaml
@@ -425,7 +414,7 @@ def render_screen(screen_key, choices, scope=None):
         screen = scope_usage.screen_of(choices, screen_key)
     except scope_usage.AnswerError as error:
         raise RenderError(str(error)) from error
-    out = choice_lines(screen)
+    out = scope_usage.choice_lines(screen)
     candidate = screen.get("candidate")
     if candidate:
         if scope is None:

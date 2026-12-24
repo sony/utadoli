@@ -1214,9 +1214,10 @@ stands is still the act of confirming, and a line that tells it is what lets the
 exit hook hold the file against what the person was shown.
 
 **The six usage values are asked on choice screens instead**, after the build
-steps are confirmed: where copies go (`where-copies-go`), how it is used in what
-is provided (`how-used`, followed by `how-other-oss-uses` when its answer leads
-there), and whether the source was changed (`upstream-changed`). Each screen is
+steps are confirmed. The screens ask whether copies are distributed
+(`where-copies-go`), how it is used in what is provided (`how-used`), and
+whether the source was changed (`upstream-changed`). `how-other-oss-uses`
+follows `how-used` when its answer leads there. Each screen is
 one decision, and choosing on it is the confirmation. The words and the table
 that turns an answer into values are the scope skill's
 `references/usage-choices.json`; nothing on these screens is yours to write,

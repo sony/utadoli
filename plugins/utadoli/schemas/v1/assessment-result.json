@@ -217,6 +217,11 @@
           "description": "Conditions evaluated as false from the usage declaration, which therefore produced no obligation. Optional; not written when there are none. Holds the number of obligations and the action headings that would arise if the condition were true, so the reader can see what a single declaration removed.",
           "items": { "$ref": "#/$defs/conditionNotFired" }
         },
+        "use_cases_not_fired": {
+          "type": "array",
+          "description": "USE CASEs that would fire if usage.distribution said copies are distributed, and did not because it is none. Written whenever usage.distribution is none, empty when there is no such USE CASE; not written otherwise. Holds the number of obligations and the action headings, so the reader can see what that declaration left out of the list.",
+          "items": { "$ref": "#/$defs/useCaseNotFired" }
+        },
         "conditions_not_judged": {
           "type": "array",
           "description": "Conditions (IF) no declared value answers, so this run did not judge them. The obligations under them are in obligations_resolved with status=conditional and the condition in condition. Optional; not written when there are none. Recorded apart from the rows because a row's condition joins every condition above it, and one that held can sit above one that was not judged.",
@@ -252,7 +257,7 @@
             "modified": { "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "^unknown-.+$" } ] },
             "distribution": {
               "anyOf": [
-                { "enum": ["external", "internal", "none"] },
+                { "enum": ["external", "none"] },
                 { "type": "string", "pattern": "^unknown-.+$" }
               ]
             },
@@ -262,6 +267,23 @@
               "anyOf": [ { "type": "boolean" }, { "type": "string", "pattern": "^unknown-.+$" } ]
             }
           }
+        }
+      }
+    },
+    "useCaseNotFired": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license", "use_case", "declared_from", "obligations", "actions"],
+      "description": "One USE CASE that did not fire because of the usage declaration, and the obligations that would have been listed under it.",
+      "properties": {
+        "license": { "type": "string", "description": "License that has the USE CASE (key in the obligation DB)." },
+        "use_case": { "type": "string", "description": "The USE CASE (e.g. Binary delivery)." },
+        "declared_from": { "type": "string", "description": "Location of the usage declaration that kept it from firing (usage.distribution). The copy of the declaration itself is held by selection.from." },
+        "obligations": { "type": "integer", "minimum": 0, "description": "Number of obligations listed under this USE CASE when usage.distribution is external and the other inputs answer as declared." },
+        "actions": {
+          "type": "array",
+          "description": "Action headings held by those obligations (deduplicated).",
+          "items": { "$ref": "#/$defs/actionVocab" }
         }
       }
     },
@@ -424,7 +446,7 @@
       "required": ["kind", "note"],
       "description": "Non-blocking notice (a caution for people to read).",
       "properties": {
-        "kind": { "type": "string", "description": "Kind of notice (e.g. patent-hint, strong-copyleft-linked, internal-distribution)." },
+        "kind": { "type": "string", "description": "Kind of notice (e.g. patent-hint, strong-copyleft-linked, no-distribution)." },
         "note": { "type": "string", "description": "Body of the notice (a human-readable sentence)." }
       }
     },

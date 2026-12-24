@@ -508,6 +508,27 @@ def ids_text(ids):
     return join_and([f"`{lid}`" for lid in ids])
 
 
+def left_out_by_no_distribution(assessment_units):
+    """How many obligations the declaration ``distribution: none`` left out.
+
+    The assessment stage counted them (``selection.use_cases_not_fired``). None
+    where copies are distributed. A unit that declares ``none`` with no count is
+    refused: the report would otherwise say nothing was asked.
+    """
+    counted = None
+    for unit in assessment_units:
+        selection = unit.get("selection") or {}
+        if (selection.get("from") or {}).get("distribution") != "none":
+            continue
+        rows = selection.get("use_cases_not_fired")
+        if rows is None:
+            fail(f"unit {unit.get('unit')!r} declares that no copies are "
+                 "distributed, and the assessment holds no count of the "
+                 "obligations that left out -- run stage 8 assessment again")
+        counted = (counted or 0) + sum(row["obligations"] for row in rows)
+    return counted
+
+
 def declared_change(assessment):
     """How stage 1 declared the upstream source of what is provided.
 
@@ -779,6 +800,13 @@ def build_report(conclusion, assessment, source_doc, package_name,
     out("## Obligations")
     out("")
     assessment_units = assessment.get("units", [])
+    left_out = left_out_by_no_distribution(assessment_units)
+    if left_out is not None:
+        # Before the list, so a short or empty one is not read as what the
+        # license asks for.
+        out("- This run's declaration says that no copies are distributed, so")
+        out("  the obligations that come with distribution are not listed: "
+            f"{left_out}")
     any_obligation = False
     for assessment_unit in assessment_units:
         # A line under an EITHER / OR is listed too, said to be one of the ways:
@@ -819,9 +847,9 @@ def build_report(conclusion, assessment, source_doc, package_name,
                     continue
                 said.add(line)
             out(line + ".")
-    if not any_obligation:
-        out("- The evaluated license obligations place no requirement on this")
-        out("  form of delivery.")
+    if left_out is None and not any_obligation:
+        out("- By this run's declaration, no obligation in the obligation data")
+        out("  applies to this form of delivery.")
     out("")
     out("By this tool's default, attribution (the copyright notices and the")
     out("full license texts) is bundled whether or not an obligation asks for it.")

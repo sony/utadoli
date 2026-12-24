@@ -42,7 +42,7 @@
         "distribution": {
           "description": "As stage 1 declared it. A string starting with unknown- is a person recording that they do not know (stage 8 weighed it the heavier way); null is an item not declared.",
           "anyOf": [
-            { "enum": ["external", "internal", "none"] },
+            { "enum": ["external", "none"] },
             { "type": "string", "pattern": "^unknown-.+$" },
             { "type": "null" }
           ]

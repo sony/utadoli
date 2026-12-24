@@ -64,10 +64,14 @@ Stdlib only, no I/O beyond reading the set's own tables.
 """
 import json
 import re
+import sys
 from collections import namedtuple
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import scope_usage  # noqa: E402
+
 TABLE = HERE.parent / "references" / "gate-screens.json"
 USAGE = HERE.parent.parent / "utadoli-scope" / "references" / "usage-choices.json"
 SIGNING = HERE.parent / "references" / "signing-sentences.md"
@@ -486,12 +490,8 @@ def usage_screens(path=USAGE):
             data = {"screens": []}
         screens = []
         for screen in data.get("screens") or []:
-            out = [screen["question"], ""]
-            for number, choice in enumerate(screen["choices"], start=1):
-                head = f"  {number}. "
-                out.append(head + choice["lines"][0])
-                out += [" " * len(head) + line for line in choice["lines"][1:]]
-            screens.append([line.rstrip() for line in out])
+            screens.append([line.rstrip()
+                            for line in scope_usage.choice_lines(screen)])
         _usage_cache[path] = screens
     return _usage_cache[path]
 

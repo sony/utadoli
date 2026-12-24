@@ -102,7 +102,8 @@ REQUIRED = ("title.obligations", "label.concluded", "label.source-licenses",
             "mark.prohibition", "state.no-condition", "state.no-attribute",
             "label.assignment", "state.assigned-by-table",
             "state.no-table-row", "label.attribute-no-row", "state.none",
-            "heading.not-fired", "state.none-not-fired", "label.declared-from",
+            "heading.not-fired", "state.none-not-fired",
+            "heading.not-distributed", "label.declared-from",
             "label.actions-under-condition", "label.obligations-if-true")
 
 # The mapping_status values the assessment result may carry, and the state each
@@ -315,6 +316,15 @@ def render(unit, tables, source_path):
              screen_block.opening_rule(BLOCK_ID),
              unit_line(names, unit.get("unit"), unit.get("concluded"))]
 
+    # What the answer "no copies are distributed" left off the list, before the
+    # list itself: without it a short or empty list reads as what the license
+    # asks for. The count is the assessment stage's, never recomputed here.
+    selection = unit.get("selection") or {}
+    not_distributed = selection.get("use_cases_not_fired")
+    if not_distributed is not None:
+        left_out = sum(row.get("obligations", 0) for row in not_distributed)
+        lines += ["", f"■ {name_for(names, 'heading.not-distributed')}: {left_out}"]
+
     actions = unit.get("actions", [])
     empty = []
     order = list(tables[ACTIONS])
@@ -342,7 +352,7 @@ def render(unit, tables, source_path):
     # conditions came out false is what the assessment stage evaluated, and a
     # second evaluation at display time would be a second answer to one question
     # (the same rule as attributes_no_row).
-    not_fired = (unit.get("selection") or {}).get("conditions_not_fired") or []
+    not_fired = selection.get("conditions_not_fired") or []
     heading = name_for(names, "heading.not-fired")
     if not_fired:
         lines += ["", f"■ {heading}"]
@@ -356,9 +366,10 @@ def render(unit, tables, source_path):
                      [" / ".join(row.get("actions") or [])], lines)
             labelled(name_for(names, "label.obligations-if-true"),
                      [str(row.get("obligations", ""))], lines)
-    else:
+    elif not_distributed is None:
         # The empty answer is a value here too: a run that skipped nothing and a screen that never mentions it
-        # look the same when the block goes quiet.
+        # look the same when the block goes quiet. Not said where no copies are
+        # distributed: that answer did leave obligations out, as said above.
         lines += ["", f"■ {heading}: {name_for(names, 'state.none-not-fired')}"]
 
     lines += ["", f"■ {name_for(names, 'heading.unconditional')}"]
