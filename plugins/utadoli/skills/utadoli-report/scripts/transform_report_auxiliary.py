@@ -99,6 +99,7 @@ from pathlib import Path
 # reader the start-up environment check uses, so the documents name the release
 # the run's records were written with and do not go stale when the pin moves.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utadoli" / "scripts"))
+from check_reports import MissingReport, read_report  # noqa: E402  (a check's report, read one way)
 import preflight  # noqa: E402
 
 NO_VALUE = ("NOASSERTION", "NONE")
@@ -945,8 +946,11 @@ def guide_name(path):
 def not_yet_deliverable_files(report_path):
     """The files the stage-end checks withheld, named from the guide's own
     directory, from check_run_consistency.py's report at report's end."""
-    doc = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    entry = next((e for e in doc.get("invariants") or [] if e.get("id") == "S"), None)
+    try:
+        doc = read_report(report_path, "check_run_consistency.py", "invariants")
+    except MissingReport as error:
+        fail(f"--not-yet-deliverable {error}")
+    entry = next((e for e in doc["invariants"] if e.get("id") == "S"), None)
     if entry is None:
         fail(f"--not-yet-deliverable {report_path} has no stage-end checks (S); pass "
              "the report of check_run_consistency.py --stage report")
@@ -1164,7 +1168,10 @@ def main():
     # (the same idiom as verification's --self-describing-report).
     sd_reports = {}
     for path in args.self_describing_report:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            doc = read_report(path, "check_self_describing_binary.py", "files")
+        except MissingReport as error:
+            fail(f"--self-describing-report {error}")
         unit = doc.get("unit")
         if not unit:
             fail(f"--self-describing-report {path} names no unit")

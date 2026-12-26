@@ -150,6 +150,7 @@ _ORCH_SCRIPTS = (
     / "utadoli" / "scripts"
 )
 sys.path.insert(0, str(_ORCH_SCRIPTS))
+from check_reports import MissingReport, read_report  # noqa: E402  (a check's report, read one way)
 import exception_id  # noqa: E402  (the one place an exception id is spelled)
 import run_paths  # noqa: E402  (how a path into the run is spelled; shared with I16)
 from notice_spelling import fold  # noqa: E402  (spelling folded as stage 9 folds it)
@@ -164,17 +165,6 @@ DIMENSIONS = ("i", "ii", "iii", "iv", "v", "consistency-auto")
 # directory layout).
 SUPPLIED_DIR = "supplied"
 STATUS_ORDER = ("satisfied", "blocked", "needs-review", "not-applicable")
-
-
-class MissingReport(FileNotFoundError):
-    """A check whose report is needed and was not passed.
-
-    The call is refused rather than the check coming out needs-review: a check
-    the tool decides (``check_kind: auto``) never waits on a person, and a
-    report the orchestrator forgot is mended by running it and calling again,
-    not by a fixed version. A FileNotFoundError, so
-    ``check_run_consistency.py --stage`` refuses the same way (exit 2).
-    """
 
 # The schema-documented field order of one check.
 CHECK_FIELD_ORDER = (
@@ -1766,7 +1756,7 @@ def build_spdx_ids_check(report_path, conclusion_hash, run_dir, confirmed=frozen
             "run): run it as the orchestrator's procedure says and call again "
             "passing it with --spdx-id-report")
 
-    report = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    report = read_report(report_path, "check_spdx_ids.py", "targets")
     reg = report.get("license_ids", {})
     overall = report.get("overall", {})
     totals = overall.get("totals", {})
@@ -1929,7 +1919,7 @@ def build_declared_vs_built_checks(report_path, run_dir):
             "what was declared against what the build produced; pass it with "
             "--declared-vs-built-report and call again")
 
-    report = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    report = read_report(report_path, "check_declared_vs_built.py", "comparisons")
     verdict = report.get("overall", {}).get("verdict", "needs-review")
     comparisons = report.get("comparisons", [])
     findings = report.get("findings", [])
@@ -2253,8 +2243,8 @@ def load_sd_reports(paths, run_dir):
     for rp in paths or []:
         p = Path(rp)
         if not p.is_file():
-            continue  # an embedded unit without a readable report is refused (MissingReport)
-        data = json.loads(p.read_text(encoding="utf-8"))
+            continue  # an embedded unit without a report is refused (MissingReport)
+        data = read_report(p, "check_self_describing_binary.py", "files")
         try:  # ground paths are run-dir relative wherever possible
             shown = p.resolve().relative_to(run_dir.resolve()).as_posix()
         except ValueError:
@@ -2430,13 +2420,13 @@ def main(argv=None):
     notices_rel = NOTICES_REL
     notices_hash = hash_file(notices_path) if notices_path.is_file() else None
     deliverables = deliverable_paths(run_dir, report_dir)
-    sd_reports = load_sd_reports(args.self_describing_report, run_dir)
 
     report_result_path = Path(args.report_result)
     report_result = json.loads(report_result_path.read_text(encoding="utf-8"))
     report_result_hash = hash_file(report_result_path)
     conclusion = json.loads(conclusion_path.read_text(encoding="utf-8"))
     try:
+        sd_reports = load_sd_reports(args.self_describing_report, run_dir)
         return build_result(args, assessment, interp, conclusion, conclusion_hash,
                             assessment_hash, report_hash, materials_hash, units,
                             selected_ids, scope_confirmation, notices_rel,

@@ -148,6 +148,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_names  # noqa: E402
 import manifest  # noqa: E402
 import stop_causes  # noqa: E402
+from check_reports import read_report  # noqa: E402  (a check's report, read one way)
 from combine_inputs_hash import skill_hash  # noqa: E402
 from hash import hash_file_hex  # noqa: E402
 
@@ -260,8 +261,8 @@ def from_consistency(run, report_path, after):
     the name table. The sixth value is the stage that wrote what the invariant
     found wrong, None when its violations do not say.
     """
-    data = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    entries = data.get("invariants") or []
+    data = read_report(report_path, "check_run_consistency.py", "invariants")
+    entries = data["invariants"]
     found = []
     for e in entries:
         if e.get("id") == "S" or not e.get("violations"):
@@ -313,8 +314,8 @@ def from_spdx_ids(run, report_path, after):
     blocked expression can be any text a scanner matched upstream, and the
     report itself is what the screen points at.
     """
-    data = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    blocked = [(t.get("kind"), e) for t in data.get("targets") or []
+    data = read_report(report_path, "check_spdx_ids.py", "targets")
+    blocked = [(t.get("kind"), e) for t in data["targets"]
                for e in t.get("expressions") or [] if e.get("verdict") == "blocked"]
     if not blocked:
         return []
@@ -343,7 +344,7 @@ DECLARATION_EVIDENCE = {
 
 def from_declared_vs_built(run, report_path):
     """Blocking findings in check_declared_vs_built.py's report, one per kind."""
-    data = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    data = read_report(report_path, "check_declared_vs_built.py", "comparisons")
     by_kind = {}
     for f in data.get("findings") or []:
         if f.get("verdict") != "blocked":
