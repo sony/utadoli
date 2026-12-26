@@ -465,7 +465,7 @@ placed. Do not read `excerpt-checks/` to make up the marker yourself.
 - `scripts/fetch_spdx_license_templates.py [--tag vX.Y.Z]` -> fetch the SPDX per-license details (the `standardLicenseTemplate` corpus) into `.work/license-ids/spdx/<tag>/details/` with a `templates-meta.json` (tag / commit / per-file hashes), **and the exceptions into `<tag>/exceptions/` with their own `exceptions-meta.json`** — one tarball, one pin, so the two halves of a `<license> WITH <exception>` are never evidenced against different versions. Same `--tag` rule as the id registry, and it verifies the registry sitting next to it, so the id check and the template match share one version; tarball fetch, write-once. Record the printed block with `manifest.py add-versions`.
 - `scripts/fetch_osloc_obligations.py [--expect-timestamp T]` -> fetch the whole obligation DB from the OSADL site into `.work/obligations/osloc/<timestamp>/` with a `pin.json` (version / counts / per-file hashes / attribution). It takes the site's own JSON form (`jsonlicenses/`) as the DB, and the quoted checklists (`licenses/`) verbatim as a copy — nothing is converted here, so there is no conversion tool and no preprocessing to carry. The version is the site's `timestamp`, recorded as `osloc_timestamp`. `--expect-timestamp` fails closed when the site has moved on, which is how a partial check pins itself to one version. Write-once. Record the printed block with `manifest.py add-versions`.
 - `scripts/fetch_osadl_compatibility.py [--expect-timestamp T]` -> fetch the OSADL license compatibility matrix (the compact `matrix.json` -- one file, every license pair) from the same site into `.work/compatibility/osadl/<timestamp>/` with a `pin.json` (version / matrix SHA-256 / data license CC-BY-4.0 / attribution). The version is the matrix's own `timestamp`, recorded as `osadl_compatibility_timestamp`; `--expect-timestamp` behaves as it does for the obligation DB; stdlib-only raw fetch; validates the 5 known values; write-once. assessment reads it via `--compatibility-matrix` when a unit has two or more licenses. Record the printed block with `manifest.py add-versions`.
-- `scripts/check_spdx_ids.py --license-ids <dir> <stage-output.json>... [--run-dir <run-dir>]` -> check every produced SPDX expression against the pinned registry; exit 0 all satisfied / 1 needs-review / 3 blocked. **Pass `--run-dir` whenever the report is kept in the run** (the sweep placed as `checks/spdx-id-report.json`): it names the targets relative to the run by their post-finalize names, which is the only spelling a later reader can open. Without it the report keeps the paths as you typed them, which is right for the acceptance-step run over staged output — that report is read once and discarded. **Needs the ScanCode venv** (in the container: `/opt/scancode-venv/bin/python`) for its `license_expression` parser.
+- `scripts/check_spdx_ids.py --license-ids <dir> [<stage-output.json>...] [--run-dir <run-dir>] [--out <report.json>]` -> check every produced SPDX expression against the pinned registry; exit 0 all satisfied / 1 needs-review / 3 blocked. With no stage output named, it checks every output of the run at `--run-dir` that carries SPDX expressions, which is the sweep at report's end and before verification. **Pass `--run-dir` whenever the report is kept in the run** (the sweep placed as `checks/spdx-id-report.json`): it names the targets relative to the run by their post-finalize names, which is the only spelling a later reader can open. Without it the report keeps the paths as you typed them, which is right for the acceptance-step run over staged output — that report is read once and discarded. **Needs the ScanCode venv** (in the container: `/opt/scancode-venv/bin/python`) for its `license_expression` parser.
 - `scripts/apply_wording.py --wording <run>/overrides/<stage>-wording.yaml --run <run-dir> --in <artifact.json> --out <artifact.json>` -> fill an artifact's recorded sentences from the file the person confirmed. The artifact names the wording it wants (`note_wording`, `comment_wording`, `item_wording`). The script copies the sentence in byte for byte and records the `wording_ref` the schemas define. (With `kept_as_drafted`, the sentences still the run's draft placed at `overrides/<stage>-wording.drafted.yaml`; the script refuses without that draft.) So **no sentence recorded as the person's is one you typed** — there is no path along which it could be reworded on the way in. Two refusals, each fail-closed: two names in one object (one object records one confirmation, and the schemas define one reference) and a field that already holds text (the sentence has to come from the file). It **prints** the sentences this artifact did not ask for rather than refusing them. One file can serve two artifacts (stage 10 verification's carries the checks and the signature's acknowledged points), so whether a confirmed sentence reached anything at all is I15's question at the close of the run. Run it over the staged artifact before `finalize.py`. Needs PyYAML.
 - `scripts/check_wording_vs_growing_places.py --wording <run>/.side/<stage>-wording.yaml` -> check a wording draft for sentences about a place the run is still filling. Three places grow at every stage until the run closes — `screens/`, the ledger and `checks/` — so a sentence stating the size of one of them, or what it does and does not hold, is a sentence about how far the run has got: true when it is drafted and false when it is confirmed, under the person's name. Naming one file inside them is not that (`checks/spdx-template-matches.json` points at something that does not move), so a mention followed by a file name is left alone. It does not judge the sentence and does not compare numbers: such a sentence is true when it is drafted, so comparing its number with the place at that moment would pass it. Run it right after you draft, and rewrite what it names before you ask anyone to confirm. Exit 0 clean / 1 named / 2 usage. Stdlib only, read-only.
 - `scripts/check_run_moved_since_wording.py --run <run-dir> --stage <stage> [--snapshot]` -> say what the run wrote between drafting a wording and filling the artifact. Call it with `--snapshot` right after you draft, and without it before `apply_wording.py`. It does not read the sentences at all — it compares the run's file list at the two moments — so it reaches what the wording cannot show: a sentence describing such a place without naming it, and a value taken from a file that had not been written yet. `.side/`, `.staging/`, `.history/`, `__pycache__` and `overrides/` are left out, none of them being something a sentence describes. **If it fires, do not fill**: say what moved, say which sentences rest on it, and ask again — the sentence is theirs so you cannot correct it, and the fill has not happened, so there is somewhere to go back to. Exit 0 nothing moved / 1 something did / 2 usage / 3 no snapshot was taken. Stdlib only; writes only its own snapshot under `.side/`.
@@ -1137,10 +1137,11 @@ skills". Full protocol and the result-meta contract are in
    answered at the conclusion gate, which checks each as it is given and again
    before the gate is recorded (the conclusion skill). Reaching it here
    means that gate was closed without its check, so go back into it and ask the
-   name again there. Before delegating verification, run it over all
-   expression-bearing outputs with `--run-dir` (that report is kept as
-   `checks/spdx-id-report.json`, so it must name its targets the way the run's
-   own index does) and pass it as `--spdx-id-report` (the
+   name again there. Before delegating verification, run it with `--run-dir <run>`,
+   `--out` and no file named: the script then checks every output of the run that
+   carries SPDX expressions. That report is kept as
+   `checks/spdx-id-report.json`, and it names its targets the way the run's
+   own index does. Pass it as `--spdx-id-report` (the
    recorded exit net); before the conclusion manual-approval gate, its per-id classes are
    gate material. When report embedded self-describing binaries, also run
    `scripts/check_self_describing_binary.py` per embedded unit right before
@@ -1162,13 +1163,13 @@ skills". Full protocol and the result-meta contract are in
    freshness key): verification confirms each notice report left out against
    the notice the record names.
    Stage 9 report runs this same check on its own embedding, because its recipient guide
-   states how far the records line up (its SKILL.md, auxiliary documents), so a
-   report is already sitting in `<run>/.side/stage-meta/` — place that one
-   instead of re-running the check: the binary is write-once, so the answer cannot
+   states how far the records line up (its SKILL.md, auxiliary documents). So a
+   report is already sitting in `<run>/.side/stage-meta/`: place that one
+   instead of re-running the check. The binary is write-once, so the answer cannot
    have changed.
-   Do not run either earlier than that to put a choice to the person: a check
+   Do not run either earlier than that to put a choice to the person. A check
    that will block providing stops the run at the end of the stage that made what
-   it looks at, and that stop's screens offer the only ways the run can take
+   it looks at. That stop's screens offer the only ways the run can take
    (`references/gates.md`, manual-approval vs auto-advance).
    **Where the reports go.** Write the check's `--out` to
    `<run>/.side/stage-meta/` first, always. A report handed to
@@ -1189,8 +1190,8 @@ skills". Full protocol and the result-meta contract are in
    cannot see a path outside them.
    Before the coordinate exists, that path cannot be written, so the run-up has
    its own: `.work/stage-meta/_runup/`. Sections 1, 1b and the interview half of
-   section 2 all run before the coordinate is resolved, and what they produce is
-   exactly what section 2 must still be holding at its end — `preflight.py`'s
+   section 2 all run before the coordinate is resolved. What they produce is
+   exactly what section 2 must still be holding at its end: `preflight.py`'s
    toolchain block, the five reference-data scripts' version blocks,
    `check_atom_actions.py`'s uncovered-atom list. Put them there if you put them
    anywhere. `_runup` is a reserved single segment and a coordinate has at least four
@@ -1198,10 +1199,10 @@ skills". Full protocol and the result-meta contract are in
    is package-independent — which is what makes one shared directory right
    rather than a per-run one — and it is spent once `manifest.py add-versions`
    and `set-operator` have recorded it at the end of section 2. Nothing moves from
-   `_runup/` into `<coordinate>/` afterwards, and a leftover block is never trusted:
-   a run that stopped before section 2 has no manifest at all, so it restarts at
-   section 1 instead of reading whatever is lying there (§1b's "Resuming a run
-   fetches nothing" governs only a run whose manifest already names its versions).
+   `_runup/` into `<coordinate>/` afterwards, and a leftover block is never trusted.
+   A run that stopped before section 2 has no manifest at all, so it restarts at
+   section 1 instead of reading whatever is lying there. (§1b's "Resuming a run
+   fetches nothing" governs only a run whose manifest already names its versions.)
 5. **Finalize and record**: `scripts/finalize_and_record.py --run <run-dir>
    --meta <meta.json> --gate <gate.json> --started-at <the time from step 1>`
    — one call. It re-hashes the staged
@@ -1283,10 +1284,11 @@ skills". Full protocol and the result-meta contract are in
    under `supplied/`, and the SPDX ids. Run this call at 5a for report, as
    for conclusion, because report's gate shows the deliverables and must not open
    over ones a check has already refused. First run `scripts/check_spdx_ids.py`
-   over the expression-bearing outputs and `scripts/check_self_describing_binary.py`
-   per embedded unit, as before verification, into `<run>/.side/stage-meta/`, and
+   with `--run-dir <run>` and no file named, and `scripts/check_self_describing_binary.py`
+   per embedded unit, as before verification, into `<run>/.side/stage-meta/` with `--out`, and
    pass them as `--spdx-id-report` and `--self-describing-report`. Without the
-   SPDX report, or without a self-describing report for an embedded unit, the call
+   SPDX report, without a self-describing report for an embedded unit, or with a
+   file that is not that check's report, the call
    is refused (exit 2) — run the missing check and call again. The refusal is not a stop,
    and nothing is recorded with `run_stop.py`. Stage 10 verification
    still runs these checks as the last net. A check that found faults only in
