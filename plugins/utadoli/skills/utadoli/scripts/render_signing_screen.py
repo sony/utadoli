@@ -80,6 +80,8 @@ only, except that reading the confirmed wording file needs PyYAML (through
 ``wording``).
 """
 import argparse
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -108,7 +110,7 @@ REPORT = "report-result.json"
 
 # Where the points the signer acknowledges are confirmed (`references/gates.md`,
 # Recording what a person said): the kept file, and the draft the person edits.
-WORDING = "overrides/verification-wording.yaml"
+WORDING = wording.POINTS_FILE
 WORDING_DRAFT = ".side/verification-wording.yaml"
 # The words of the block ``wording/confirmed`` are in the scope skill's name
 # table, as for every gate that reports confirmed wording (``render_wording.py``).
@@ -316,6 +318,18 @@ class NotConfirmed(Exception):
     screen that asks for the signature is not drawn."""
 
 
+def checks_filled_from_another(run, path):
+    """The checks whose sentence was taken from other bytes than ``path`` holds."""
+    result = Path(run) / signing.VERIFICATION_RESULT
+    if not result.is_file():
+        return []
+    held = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    refs = [(check.get("id"), (check.get("human_decision") or {}).get("wording_ref") or {})
+            for check in json.loads(result.read_text(encoding="utf-8")).get("checks") or []]
+    return [name for name, ref in refs
+            if ref.get("path") == WORDING and ref.get("content_hash") != held]
+
+
 def acknowledged_points(run, none_declared=False):
     """``(path, [names])``: the points the signer acknowledges, read from the
     confirmed file in the run, in the order it carries them.
@@ -327,7 +341,8 @@ def acknowledged_points(run, none_declared=False):
     such file, when the orchestrator says no point is left open
     (``none_declared``). A point is a wording with a heading (``item``); a
     check's sentence is a plain one. Refused, too: a draft the person changed
-    after it was placed (the kept file is then not what they saved), and
+    after it was placed (the kept file is then not what they saved), a file
+    placed again after the checks took their sentences from it, and
     ``none_declared`` over a file that holds points."""
     run = Path(run)
     path = run / WORDING
@@ -350,8 +365,17 @@ def acknowledged_points(run, none_declared=False):
         wordings = wording.load(path)
     except wording.WordingError as error:
         raise NotConfirmed(f"not drawn -- {error}") from error
-    points = [name for name, value in wordings.items()
-              if isinstance(value, dict) and "item" in value]
+    stale = checks_filled_from_another(run, path)
+    if stale:
+        raise NotConfirmed(
+            f"not drawn -- {path} was placed again after {len(stale)} check(s) of "
+            f"{signing.VERIFICATION_RESULT} took their sentences from it "
+            f"({', '.join(stale)}), so the closing check would refuse the signature. "
+            f"Fill those sentences again from the placed file (apply_wording.py takes "
+            f"the decisions as they were filled) and record the result "
+            f"as its own ledger entry (the verification skill's SKILL.md, Gate), "
+            f"then draw this screen")
+    points = wording.points(wordings)
     if none_declared and points:
         raise NotConfirmed(
             f"not drawn -- --no-acknowledged-points was given, but {path} holds "

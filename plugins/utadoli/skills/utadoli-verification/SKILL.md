@@ -441,7 +441,14 @@ a person said). Draft them, and take that confirmation, before the signing
 screen: what a point says is part of what the person decides to sign, so it
 cannot come after the answer. `render_signing_screen.py --screen sign` reads
 them from the placed file, puts them up before the question, and draws nothing
-while the draft in `.side/` differs from the placed file. When no check was
+while the draft in `.side/` differs from the placed file. The closing check
+holds every recorded sentence to the file as it is now. So when the file is
+placed again after a check took its sentence from it, fill the check's sentence
+again: pass `overrides/verification.json`, as it was filled, to `apply_wording.py`
+as `--in`, with `--out` under `.side/`. It takes the sentence again by the name the
+`wording_ref` keeps, so nothing in it is changed by hand. Then place that output at
+`overrides/verification.json` and record the new result as above. The script draws
+nothing until the two agree. When no check was
 settled and no point is open, there is no file to place: pass
 `--no-acknowledged-points`, and the signing screen says the record keeps no
 point. Without either, the script draws nothing and ends with exit 4. That
@@ -540,9 +547,12 @@ Then, on sign-off, **also** write one named,
 dated `attestation-record.json`. It holds the run, the paths + hashes of the files that
 carry the signed substance, the files not yet deliverable, the acknowledged
 points, the verification result hash, the signer and the timestamp. It is
-assembled by this skill's `scripts/build_attestation.py` (stdlib only). The script refuses
+assembled by this skill's `scripts/build_attestation.py`. The script refuses
 to build unless the verification gate is `approvable` or
-`approvable-not-yet-deliverable`. The acknowledged points and the signer arrive
+`approvable-not-yet-deliverable`. It refuses, too, while `--acknowledged` does not
+hold exactly the points the person confirmed in `overrides/verification-wording.yaml`,
+as that file has them now. Fill the list from the file and call again; that is not a
+stop. The acknowledged points and the signer arrive
 as inputs, never invented. The files not yet deliverable are copied from the
 verification result, after the script confirms each still holds the bytes the
 check read. They are never written as acknowledged points: a broken file is not
@@ -672,9 +682,11 @@ one case where `not-signed` stands without a check holding the verification gate
 Say so on screen (below), then close the run; the fix is a re-run forward from
 wherever the violation points, not an override here.
 
-**What the check cannot see at this point.** The ledger entry for this stage is
+**What the check cannot see at this point.** The points the signer acknowledges
+have no record yet: I15 says so in its note, and `build_attestation.py` holds
+them to the confirmed file at step 4. The ledger entry for this stage is
 written at step 6, so the invariants that read the ledger (I5, I7, I8, I9, I11) do
-not see this stage's own entry -- on a first pass through the gate they see up to
+not see this stage's own entry. On a first pass through the gate they see up to
 report's. A second pass sees the first pass's entries. Nothing is lost: the check
 takes a run directory, so it can be run again over the closed run by anyone,
 including the recipient.
