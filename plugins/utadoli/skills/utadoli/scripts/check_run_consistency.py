@@ -1370,6 +1370,23 @@ def kept_as_drafted_problems(run_dir, rel, wordings, name, sentences, ref,
     return out
 
 
+def signature_is_on_this_result(run_dir):
+    """Whether the run's attestation record signs the verification result the
+    run holds now.
+
+    False before the signature: the closing check runs ahead of the records
+    that say how the gate ended. False, too, for the record an earlier signature
+    left while a fixed version made the result again. A record that names no
+    result is read as this one's, the stricter reading.
+    """
+    record = load_json(run_dir / "attestation-record.json")
+    if record is None:
+        return False
+    signed = (record.get("verification") or {}).get("result_hash")
+    result = run_dir / "verification-result.json"
+    return not signed or (result.is_file() and signed == hash_path(result))
+
+
 def inv_i15_recorded_wording_is_the_confirmed_one(run_dir, art):
     """Every sentence recorded as the person's is the sentence they confirmed.
 
@@ -1394,9 +1411,18 @@ def inv_i15_recorded_wording_is_the_confirmed_one(run_dir, art):
     whose sentence it is: a sentence with no reference would let a hand-written
     sentence sit beside confirmed ones with nothing to tell them apart.
 
+    **The points the signer acknowledges reach their record only with the
+    signature**, which comes after this check. Until then a point no record holds
+    is said in the note and is no violation; `build_attestation.py` refuses to
+    write the record without it. A record an earlier signature left is not held
+    against the file, which the person has confirmed again since.
+
     Returns `(violations, note)`.
     """
     slots = human_wording_slots(run_dir)
+    signed = signature_is_on_this_result(run_dir)
+    if not signed:
+        slots = [slot for slot in slots if slot[0] != "attestation-record.json"]
     if not slots:
         return [], ("I15 note: this run records no sentence as the person's, so "
                     "nothing was compared")
@@ -1530,11 +1556,16 @@ def inv_i15_recorded_wording_is_the_confirmed_one(run_dir, art):
     # the fill, because one file serves two artifacts (stage 10's carries the
     # checks and the signature's acknowledged points) and only the closed run sees
     # every artifact at once.
+    waiting = []            # points whose record is written with the signature
     for rel, asked in sorted(picked_up.items()):
         wordings, problem = cache.get(rel, (None, "not read"))
         if problem or wordings is None:
             continue
         left = wording_reader.unused(wordings, asked)
+        if not signed and rel == wording_reader.POINTS_FILE:
+            points = wording_reader.points(wordings)
+            waiting = sorted({name for name, _ in left if name in points})
+            left = [(name, field) for name, field in left if name not in points]
         if left:
             listed = ", ".join(f"{name}" + (f".{field}" if field else "")
                                for name, field in left)
@@ -1545,6 +1576,10 @@ def inv_i15_recorded_wording_is_the_confirmed_one(run_dir, art):
                 f"cannot see that it was"
             )
     notes = []
+    if waiting:
+        notes.append(f"I15 note: {len(waiting)} point(s) the signer acknowledges are in "
+                     f"no record yet ({', '.join(waiting)}); the signature record takes "
+                     f"them, and build_attestation.py refuses to write it without them")
     if not compared:
         notes.append("I15 note: no recorded sentence could be held against the "
                      "confirmed wording")

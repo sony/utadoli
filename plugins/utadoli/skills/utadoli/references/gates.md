@@ -1430,14 +1430,15 @@ Per gate, that is five steps:
    `item_wording`) and the tool puts the sentence in, byte for byte, with the
    `wording_ref` the schemas define. The reference lists the sentences that are
    still the run's draft (`kept_as_drafted`), from comparing the file with the
-   draft placed in step 1, and those the person named on the `my_own_words` line
-   (`given_by_person`); the tool refuses when that draft is not in the run, or
+   draft placed in step 1. It also lists those the person named on the `my_own_words`
+   line (`given_by_person`). The tool refuses when that draft is not in the run, or
    when the draft carries that line. **It refuses a field you have already filled
    with text**: the sentence comes from the wording file, not from the field. It also prints the
-   sentences this artifact did not ask for: one file can serve two artifacts
-   (stage 10 verification's carries the checks and the signature's acknowledged points), so
-   whether a confirmed sentence reached anything at all is asked when the run
-   closes (invariant I15), not here. A confirmation that reaches nothing was
+   sentences this artifact did not ask for. One file can serve two artifacts:
+   stage 10 verification's carries the checks and the signature's acknowledged points. So
+   whether a confirmed sentence reached anything at all is not asked here, but when the run
+   closes (invariant I15). Of the acknowledged points it is asked when
+   `build_attestation.py` writes the signature record. A confirmation that reaches nothing was
    thrown away, and the person cannot see that it was.
 5. **Report the write inside a block**, in a [For information] frame. Build it, do not compose it:
 

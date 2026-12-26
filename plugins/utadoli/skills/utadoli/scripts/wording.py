@@ -222,6 +222,18 @@ def references(wordings):
     return out
 
 
+# The file whose points the signer acknowledges, and what makes a wording one of
+# them: a heading (``item``). A check's sentence, in the same file, is a plain one.
+# Named once here, for the signing screen, the signature record and the closing check.
+POINTS_FILE = "overrides/verification-wording.yaml"
+
+
+def points(wordings):
+    """The names of the points the signer acknowledges, in the file's order."""
+    return [name for name, value in wordings.items()
+            if isinstance(value, dict) and "item" in value]
+
+
 def unused(wordings, used):
     """The references in the file that ``used`` did not cover, sorted."""
     return sorted(references(wordings) - set(used))
