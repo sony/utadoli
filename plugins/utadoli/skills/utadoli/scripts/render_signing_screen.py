@@ -73,11 +73,14 @@ signature that left files not yet deliverable (``run_stop.py withhold`` exited
 written; 1 = an input missing or malformed, a row missing, a placeholder without
 a value, or a file whose bytes moved (fail closed; the run stops there,
 ``stop_causes.failed_call_key``); 2 = usage error; 3 = a kept place differs from
-what the set's writers recorded; 4 = the points kept next to the signer's name
-are not confirmed yet, which is not a stop: confirm them, or pass
---no-acknowledged-points, and draw the screen again. Read-only apart from --out. Stdlib
-only, except that reading the confirmed wording file needs PyYAML (through
-``wording``).
+what the set's writers recorded; 4 = a step before this screen has not been taken
+yet, or the run is at another screen, which is not a stop: take the step the
+message names and draw the screen again. Such steps are confirming the points kept
+next to the signer's name (or passing --no-acknowledged-points), putting the result
+that holds the person's answers in the run, running stage 10 verification again
+after a deliverable was made again, and recording the verdict. Read-only apart from
+--out. Stdlib only, except that reading the confirmed wording file needs PyYAML
+(through ``wording``).
 """
 import argparse
 import hashlib
@@ -690,7 +693,7 @@ def main(argv=None):
         sentences = read_tables(args.sentences, args.stop_sentences)
         screen = compose(args.run, names, sentences, args.screen,
                          none_declared=args.no_acknowledged_points)
-    except NotConfirmed as error:
+    except (NotConfirmed, signing.NotReady) as error:
         # Not exit 1: exit 1 is a call that stops the run as the tool's fault
         # (stop_causes.failed_call_key). This is a step the orchestrator has
         # not taken yet; it takes it and draws the screen again.
