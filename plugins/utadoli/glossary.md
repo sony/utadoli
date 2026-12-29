@@ -141,7 +141,7 @@ This glossary defines the terms used by the `utadoli` pipeline. Each entry gives
 
 > **orchestrator** -- The entry point that drives the whole pipeline. This is the component the user invokes. Source: General orchestration term.
 
-> **dispatcher** -- A read-only component that extracts declared licenses from manifests. Not a stage. In this version it reads no manifest format, so it finds none (`no-manifest`); license files and file headers are still read by scan. Source: General dispatch term.
+> **dispatcher** -- A read-only component that extracts declared licenses from manifests. Not a stage. In this version it reads no manifest format and extracts no declaration: a script looks for manifest file names and records whether one is there (`no-manifest` when none is); license files and file headers are still read by scan. Source: General dispatch term.
 
 ## Cross-cutting mechanisms
 
