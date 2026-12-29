@@ -29,7 +29,9 @@ Five comparisons (weakest wins: blocked > needs-review > satisfied):
 
 - ``undeclared-installation``   blocked. The build installed a file that no
   declaration accounts for -- not provided, not decided against providing, not
-  excluded. Something is produced that nobody decided about.
+  excluded. Something is produced that nobody decided about. A symlink is
+  accounted for when the file it points at is: it is another name for a file
+  somebody did decide about, and holds nothing of its own.
 - ``declared-not-installed``    blocked. The declaration names a file the build
   never installed, so the declaration does not describe this build.
 - ``patch-step-with-unmodified`` blocked. The recipe applies a patch while
@@ -147,6 +149,13 @@ def installed_paths(trace_diff):
     return installed
 
 
+def installed_links(trace_diff):
+    """{symlink the build installed: the installed file it points at}."""
+    return {link["path"]: link["target"]
+            for entry in trace_diff.get("installations") or []
+            for link in entry.get("links") or []}
+
+
 def finding(kind, location, detail, verdict):
     return {"id": exception_id.scope(location, kind), "kind": kind, "location": location,
             "detail": detail, "verdict": verdict}
@@ -158,12 +167,21 @@ def compare_installations(scope, trace_diff):
     installed = installed_paths(trace_diff)
     excludes = [e.get("pattern") for e in (scope.get("excludes") or [])
                 if e.get("pattern")]
+    links = installed_links(trace_diff)
     found = []
 
+    def decided(path):
+        """Somebody decided about this file, or about the one it is a link to."""
+        names = []
+        while path is not None and path not in names:
+            names.append(path)
+            path = links.get(path)
+        return any(name in accounted or any(pattern_matches(name, pattern)
+                                            for pattern in excludes)
+                   for name in names)
+
     for path, entry in sorted(installed.items()):
-        if path in accounted:
-            continue
-        if any(pattern_matches(path, pattern) for pattern in excludes):
+        if decided(path):
             continue
         found.append(finding(
             "undeclared-installation", f"installations[{entry}][{path}]",

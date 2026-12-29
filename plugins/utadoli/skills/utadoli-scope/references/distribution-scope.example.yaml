@@ -99,7 +99,9 @@ distribution-units:               # The units you provide. Listing them is what 
     type: shared-library          # Kind label (shared-library / executable and so on, free)
     distribution-form: binary     # The form this unit's files are handed over in. source = as source / binary = not source /
                                   #   source-and-binary = both. It is about this unit's files, not the whole source tree
-    files:                        # The files that make up this unit (exact relative paths after install)
+    files:                        # The files that make up this unit (exact relative paths after install). List the real
+                                  #   file: a symbolic link to it (usr/lib/libfoo.so.1) needs no line of its own, because
+                                  #   stage 4 trace records what each link points at
       - usr/lib/libfoo.so.1.2.3
 
 non-distribution-units:           # Units considered as candidates and decided not to be distributed (one entry = one judgment).
