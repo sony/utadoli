@@ -488,18 +488,35 @@ def esstra_headers(metadata):
     return block
 
 
-def shipping_unit_by_basename(scope):
+def shipping_unit_by_basename(scope, installs=()):
     """{basename of an installed file: unit name} for the distribution units.
 
     A unit is provided as a binary when its distribution-form is binary or source-and-binary
     (stage 4 SKILL.md); a source-only unit has no binary to preserve.
+
+    ``installs`` adds the links that lead to a unit's file: a build can make
+    ``libfoo.so`` and install it as ``libfoo.so.1.2`` with a link of the old name,
+    and then the link is what says which unit the build's file went into. A name
+    the declaration gives, or that a real staged file has, is not taken from a link.
     """
     mapping = {}
+    unit_of = {}
     for unit in scope.get("distribution-units") or []:
         if unit.get("distribution-form") not in ("binary", "source-and-binary"):
             continue
         for path in unit.get("files") or []:
-            mapping[Path(path).name] = unit.get("name", "")
+            mapping[Path(path).name] = unit_of[path] = unit.get("name", "")
+    links = {link["path"]: link["target"]
+             for entry in installs for link in entry.get("links", ())}
+    real = {Path(path).name for entry in installs
+            for path in entry["installed_files"] if path not in links}
+    for path in sorted(links):
+        seen, end = set(), path
+        while end not in unit_of and end in links and end not in seen:
+            seen.add(end)
+            end = links[end]
+        if end in unit_of and Path(path).name not in real:
+            mapping.setdefault(Path(path).name, unit_of[end])
     return mapping
 
 
@@ -1121,7 +1138,7 @@ def observe(args, run_dir, out_root, scope):
                  "build.steps (e.g. `make install DESTDIR=$INSTALL_ROOT`)")
         candidates = candidate_basenames(installs)
         known = material_hashes(run_dir)
-        shipping = shipping_unit_by_basename(scope)
+        shipping = shipping_unit_by_basename(scope, installs)
         for relative in sorted(after):
             if relative == INSTALL_DIR or relative.startswith(INSTALL_DIR + "/"):
                 continue  # the staged copy; the built artifact itself is the subject

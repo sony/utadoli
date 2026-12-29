@@ -683,11 +683,15 @@ def build_units(scope_units, trace, findings_by_hash):
         # file's basename, exactly or as a glob (e.g. `usr/lib/libz.so.*`).
         # fnmatchcase keeps the match deterministic across platforms; a bare basename
         # in `files` still matches (a scope written with bare basenames stays valid).
+        # Stage 4 has already named the unit of a binary it preserved, and it also
+        # reads the installed links, which can hold the only name the two share.
         file_names = [Path(f).name for f in su["files"]]
         binaries = []
         for b in trace.get("binaries", []) or []:
             bname = Path(b["path"]).name
-            if not any(bname == fn or fnmatch.fnmatchcase(bname, fn) for fn in file_names):
+            preserved_for = (b.get("preserved_binary") or {}).get("unit")
+            if preserved_for != su["name"] and not any(
+                    bname == fn or fnmatch.fnmatchcase(bname, fn) for fn in file_names):
                 continue
             involved = []
             for i in b.get("involved_files", []) or []:

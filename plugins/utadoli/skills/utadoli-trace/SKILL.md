@@ -204,8 +204,9 @@ instrumented binary):
   binary). The build work area does not survive trace, so the
   binary is secured before it is torn down. Which unit a build output belongs to
   is resolved by matching trace-diff `installations[].installed_files` against
-  scope `distribution-units[].files` by basename; build outputs that map to no
-  distribution unit are not preserved. Recorded in trace-result.json under each
+  scope `distribution-units[].files` by basename (an installed symbolic link stands
+  for the file it leads to); build outputs that map to no distribution unit are not
+  preserved. Recorded in trace-result.json under each
   binary's `preserved_binary` (optional: `path`
   + sha256 `content_hash` + `unit`). Stage 9 report re-hashes the preserved binary
   against that `content_hash` before embedding (a mismatch fails closed) and, when
@@ -286,7 +287,7 @@ same way instead of each rebuilding the shape from the schema.
     `path`, `content_hash` (sha256) and `unit`, where `unit` equals scope's
     `distribution-units[].name`, resolved by matching trace-diff's
     `installations[].installed_files` against `distribution-units[].files` by
-    basename.
+    basename, a symbolic link standing for the file it leads to.
 
 ### `trace-diff.json`
 
@@ -301,7 +302,8 @@ same way instead of each rebuilding the shape from the schema.
   for the distribution-unit candidates scope confirms, and the input to the
   `preserved_binary.unit` resolution above. `links[]` (only when there are any)
   holds `path` and `target` for each symbolic link among those paths that points at
-  another installed file. The comparison with the declaration reads it.
+  another installed file. That resolution and the comparison with the
+  declaration read it.
 
 ### `captured/<sha256>/metadata.json`
 
