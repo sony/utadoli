@@ -64,7 +64,8 @@ CLI: ``finalize_and_record.py --run DIR --meta META.json
         [--already-finalized FINALIZED.json]``
 Output: ``{"seq","produced","gate","finalized"}`` on stdout.
 Exit: 0 ok; 2 usage / load / missing required field, an ``exception_count``
-that disagrees with the gate's ``carried_exceptions``, or any refusal the ledger's
+that disagrees with the gate's ``carried_exceptions``, a dispatcher's
+result-meta that does not go with its record, or any refusal the ledger's
 append would give -- the whole manifest checked against the schema with the
 entry in it (all checked before anything is finalized or written, so the run is
 left as it was); 3 finalize hash mismatch or
@@ -222,6 +223,36 @@ def gate_from_seq(run, seq, stage):
     return {k: earlier[k] for k in _GATE_FROM_SEQ_KEEP if k in earlier}
 
 
+# What the dispatcher's record can say with nothing left unread.
+_DISPATCHER_COMPLETE = ("extracted", "no-declaration", "no-manifest")
+
+
+def check_dispatcher_meta(run, meta):
+    """The dispatcher's ``completeness`` and ``markers`` against its own record.
+
+    Both follow from the record's ``extraction.status``, and a role copies them
+    into the result-meta. A copy that says otherwise would stand in the ledger as
+    a manifest left unread where there is none, or the other way round.
+    """
+    if meta.get("stage") != "dispatcher" or meta.get("outcome") != "success":
+        return
+    record = Path(run) / ".staging" / "stages" / "dispatcher-result.json"
+    if not record.is_file():
+        return  # finalize names a missing file itself
+    try:
+        status = json.loads(record.read_text(encoding="utf-8"))["extraction"]["status"]
+    except (KeyError, TypeError):
+        raise ValueError("the dispatcher's staged record has no extraction.status") from None
+    whole = status in _DISPATCHER_COMPLETE
+    want = {"completeness": "complete" if whole else "partial",
+            "markers": [] if whole else [f"extraction.status:{status}"]}
+    if any(meta.get(k) != v for k, v in want.items()):
+        raise ValueError(
+            f"the dispatcher's record says extraction.status {status}, and the "
+            f"result-meta does not go with it. Put these two values in the "
+            f"result-meta and call again: {json.dumps(want)}")
+
+
 def resolve_gate(args, stage=None):
     gate = {}
     if args.gate_from_seq is not None:
@@ -361,6 +392,7 @@ def main(argv=None):
         check_send_back(gate, meta.get("stage"))
         check_exception_count(meta.get("exception_count"), gate)
         check_produced_places(also_produced)
+        check_dispatcher_meta(args.run, meta)
     except ValueError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2

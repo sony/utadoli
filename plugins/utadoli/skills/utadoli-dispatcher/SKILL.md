@@ -151,7 +151,8 @@ python3 scripts/transform_dispatcher.py --materials materials/upstream \
 | none of those | `no-manifest`, with `manifest` and `ecosystem` as `null` | `complete` |
 
 `statements` is empty in both. Copy the `completeness` and `markers` the
-script prints into the result-meta as they are.
+script prints into the result-meta as they are: `finalize_and_record.py` holds
+them against the record and refuses a pair that does not go with it.
 
 **A file the script does not list is not a manifest here, whatever its name
 suggests.** Do not change the record or the two values for one, and do not open
