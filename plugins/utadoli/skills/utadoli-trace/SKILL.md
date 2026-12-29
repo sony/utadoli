@@ -299,7 +299,9 @@ same way instead of each rebuilding the shape from the schema.
 - `installations[]` (required) — `name`, the candidate distribution-unit label, and
   `installed_files[]`, the paths placed in the install staging. This is the basis
   for the distribution-unit candidates scope confirms, and the input to the
-  `preserved_binary.unit` resolution above.
+  `preserved_binary.unit` resolution above. `links[]` (only when there are any)
+  holds `path` and `target` for each symbolic link among those paths that points at
+  another installed file. The comparison with the declaration reads it.
 
 ### `captured/<sha256>/metadata.json`
 

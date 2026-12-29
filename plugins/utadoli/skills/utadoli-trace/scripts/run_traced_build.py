@@ -234,9 +234,9 @@ def snapshot(root):
     """{path relative to root: content key} for every file and symlink under root.
 
     The key is a regular file's sha256, or ``link:<target>`` for a symlink.
-    Symlinks are observed because a distribution unit can be one: zlib's soname alias
-    ``libz.so.1`` is a symlink that scope lists among the unit's files, so a build
-    that creates or retargets one has changed what is provided. (The materials' tree hash
+    Symlinks are observed because what is provided can hold them: zlib's soname
+    alias ``libz.so.1`` is a symlink to the unit's real file, so a build that
+    creates or retargets one has changed what is provided. (The materials' tree hash
     excludes symlinks -- that is a different question, about reproducing a tree.)
     """
     result = {}
@@ -503,12 +503,39 @@ def shipping_unit_by_basename(scope):
     return mapping
 
 
+def link_target(install_root, relative):
+    """The path a staged symlink points at, relative to the install root, or None.
+
+    Read the way it resolves once installed: an absolute target starts at the
+    install root, a relative one at the link's own directory. None when it
+    leaves the root or passes through another symlink on the way: where it then
+    lands cannot be read off the names.
+    """
+    target = PurePosixPath(os.readlink(install_root / relative))
+    parts = [] if target.is_absolute() else list(PurePosixPath(relative).parent.parts)
+    steps = [step for step in target.parts if step != "/"]
+    for index, step in enumerate(steps):
+        if step == "..":
+            if not parts:
+                return None
+            parts.pop()
+            continue
+        parts.append(step)
+        if index < len(steps) - 1 and install_root.joinpath(*parts).is_symlink():
+            return None
+    return "/".join(parts)
+
+
 def installations(install_root, scope):
     """trace-diff.json's installations[], from the staged tree.
 
     The label is the distribution unit a staged file belongs to when scope names one,
     and the file's own basename otherwise -- a staged file that no unit claims is
     still a distribution-unit *candidate*, which is what scope confirms against.
+
+    ``links`` says which of the entry's files are symlinks to another staged
+    file, and to which one. A symlink that points anywhere else has no line
+    there, so whoever reads the record sees it as a file of its own.
     """
     if not install_root.is_dir():
         return []
@@ -519,8 +546,17 @@ def installations(install_root, scope):
         for name in sorted(filenames):
             relative = (Path(dirpath) / name).relative_to(install_root).as_posix()
             grouped.setdefault(by_basename.get(name) or name, []).append(relative)
-    return [{"name": label, "installed_files": sorted(paths)}
-            for label, paths in sorted(grouped.items())]
+    staged = {path for paths in grouped.values() for path in paths}
+    entries = []
+    for label, paths in sorted(grouped.items()):
+        entry = {"name": label, "installed_files": sorted(paths)}
+        links = [{"path": path, "target": link_target(install_root, path)}
+                 for path in sorted(paths) if (install_root / path).is_symlink()]
+        links = [link for link in links if link["target"] in staged]
+        if links:
+            entry["links"] = links
+        entries.append(entry)
+    return entries
 
 
 def installed_hashes(install_root, work_area):
