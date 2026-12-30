@@ -75,8 +75,10 @@ working tree yet.
 The versions change only with a new release of the plugin, never during a run.
 A release pins the newest stable release of each input (no release candidates)
 as it stood when the release was tested, together with the SPDX License List
-in `skills/utadoli/references/reference-data-pin.txt`. The versions a result
-came from are part of what a release promises.
+in `skills/utadoli/references/reference-data-pin.txt`. Where a Python package
+is held below its newest release, `requirements-*.in` says why and when the
+hold is to be lifted. The versions a result came from are part of what a
+release promises.
 
 ### When something the build fetches is gone
 
