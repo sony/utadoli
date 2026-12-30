@@ -106,6 +106,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]
                        / "utadoli" / "scripts"))
 import find_instruction_like as finder  # noqa: E402  (what a record covers)
+from check_reports import MissingReport, read_report  # noqa: E402  (a check's report, read one way)
 
 # A check in either of these states holds the gate: `blocked` stops providing it and
 # an unresolved `needs-review` needs a person. Both must be zero for the summary
@@ -265,8 +266,12 @@ def main():
         sys.exit(f"build_verdict_record: --run-consistency is outside the run "
                  f"({args.run_consistency}) -- place the report into the run first "
                  f"(place_in_run.py place), then point at the placed copy")
+    try:
+        rc_report = read_report(rc_path, "check_run_consistency.py", "invariants")
+    except MissingReport as error:
+        sys.exit(f"build_verdict_record: {error} (fail closed)")
     rc_bytes = rc_path.read_bytes()
-    rc_verdict = (json.loads(rc_bytes.decode("utf-8")).get("overall") or {}).get("verdict")
+    rc_verdict = rc_report["overall"].get("verdict")
     if rc_verdict not in ("consistent", "inconsistent"):
         sys.exit(f"build_verdict_record: the consistency report's overall verdict is "
                  f"{rc_verdict!r}, not consistent / inconsistent -- the record copies "
@@ -279,8 +284,11 @@ def main():
         sys.exit(f"build_verdict_record: --screens is outside the run "
                  f"({args.screens}) -- place the report into the run first "
                  f"(place_in_run.py place), then point at the placed copy")
+    try:
+        screens_overall = read_report(screens_path, "check_screens.py", "screens")["overall"]
+    except MissingReport as error:
+        sys.exit(f"build_verdict_record: {error} (fail closed)")
     screens_bytes = screens_path.read_bytes()
-    screens_overall = (json.loads(screens_bytes.decode("utf-8")).get("overall") or {})
     screens_counts = {key: screens_overall.get(key)
                       for key in ("screens", "errors", "warnings")}
     if any(not isinstance(value, int) for value in screens_counts.values()):
@@ -318,8 +326,7 @@ def main():
     if args.verdict == "signed" and gate not in SIGNABLE_GATES:
         sys.exit(f"build_verdict_record: --verdict signed but the verification gate is "
                  f"{gate!r} -- open items remain, so no signature can exist (fail closed)")
-    compared, disagreeing = read_files_disagreeing(
-        run_dir, json.loads(rc_bytes.decode("utf-8")))
+    compared, disagreeing = read_files_disagreeing(run_dir, rc_report)
     if args.verdict == "signed" and disagreeing:
         listed = "\n  ".join(disagreeing[:20])
         more = ("" if len(disagreeing) <= 20

@@ -139,6 +139,12 @@ KEYS = (("title.signed-substance", "title.not-yet-deliverable",
         + tuple(holds_key(key) for key in stop_causes.CATALOG))
 
 
+class NotReady(scope_renderer.RenderError):
+    """A step that comes before this block has not been taken yet, or the run is
+    at another screen: nothing is wrong with a tool's output. The message names
+    the step."""
+
+
 def read_json(path):
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -147,13 +153,28 @@ def read_json(path):
 
 
 def verification_of(run):
-    """The finalized verification result, refusing a gate nothing is signed at."""
+    """The finalized verification result, refusing a gate nothing is signed at.
+
+    A result the ledger records and the run does not hold is a fault; one the
+    ledger does not record either is a stage that has not run."""
     path = Path(run) / VERIFICATION_RESULT
     if not path.is_file():
-        raise scope_renderer.RenderError(
-            f"this run has no {VERIFICATION_RESULT}, so stage 10 has not run yet")
+        ledger = read_json(Path(run) / "manifest.json").get("ledger") or []
+        if any(entry.get("stage") == "verification" for entry in ledger):
+            raise scope_renderer.RenderError(
+                f"the ledger records stage 10 verification, and this run has no "
+                f"{VERIFICATION_RESULT}")
+        raise NotReady(
+            f"this run has no {VERIFICATION_RESULT}: stage 10 verification has not "
+            "run yet. Run it, then draw this again")
     doc = read_json(path)
     gate = (doc.get("summary") or {}).get("gate")
+    if gate == "needs-review":
+        raise NotReady(
+            f"{VERIFICATION_RESULT} still waits for a person's answer (its gate is "
+            "'needs-review'). Once every check that waits is answered, put the "
+            "result that holds the answers in the run (the verification skill's "
+            "SKILL.md, Gate), then draw this again")
     if gate not in SIGNABLE:
         raise scope_renderer.RenderError(
             f"the verification gate is {gate!r}: nothing can be signed, so the "
@@ -178,11 +199,22 @@ def held_hash(run, rel, recorded, what):
             f"{rel} is in the run, and the verification result {what}: stage 10 "
             "did not read it, so it cannot be shown as checked")
     if recorded != {actual}:
+        if made_again(run, rel, actual):
+            raise NotReady(
+                f"{rel} was made again and no longer holds what stage 10 read: verify "
+                "again (stage 10 verification), then draw this again")
         raise scope_renderer.RenderError(
             f"{rel} hashes as {actual}, and the verification result recorded "
             f"{', '.join(sorted(recorded))}: the file no longer holds what stage "
             "10 read -- verify again before signing")
     return path.resolve(), actual
+
+
+def made_again(run, rel, actual):
+    """Whether the run's index names these bytes: one of the set's writers put
+    them there, so the file was not changed by something else."""
+    files = read_json(Path(run) / "manifest.json").get("files") or []
+    return any(f.get("path") == rel and f.get("content_hash") == actual for f in files)
 
 
 def substance_files(run):
@@ -312,11 +344,11 @@ def render_signed_open(run, names):
     run = Path(run)
     verdict_path = run / VERDICT_RECORD
     if not verdict_path.is_file():
-        raise scope_renderer.RenderError(
+        raise NotReady(
             f"this run has no {VERDICT_RECORD}, so nothing has been signed yet")
     verdict = read_json(verdict_path)
     if verdict.get("verdict") != "signed":
-        raise scope_renderer.RenderError(
+        raise NotReady(
             f"the verdict is {verdict.get('verdict')!r}: only a signed run is left "
             "open for a fixed version")
     decided_by = (verdict.get("decided_by") or {}).get("name")
@@ -334,13 +366,14 @@ def render_signed_open(run, names):
     manifest_doc = read_json(run / "manifest.json")
     withheld = run_stop.open_withheld(manifest_doc)
     if not withheld:
-        raise scope_renderer.RenderError(
-            "the run holds no open withheld file, so it is closed: the screen is "
-            "the closing one (render_run_closed.py)")
+        raise NotReady(
+            "the run holds no open withheld file: run run_stop.py withhold after the "
+            "verdict if it has not run yet; when it exits 0 the run is closed, and "
+            "the screen is the closing one (render_run_closed.py)")
     stale = [e["n"] for e in withheld
              if e["attestation"]["content_hash"] != attestation_hash]
     if stale:
-        raise scope_renderer.RenderError(
+        raise NotReady(
             f"withheld entries {stale} were read from another signature record than "
             "the one the verdict names: run run_stop.py withhold after this verdict")
     package = (manifest_doc.get("run") or {}).get("package") or {}

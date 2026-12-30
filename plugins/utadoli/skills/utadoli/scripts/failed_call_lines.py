@@ -25,7 +25,9 @@ model.
 **What a line holds.** ``at`` (UTC, as the manifest writes it), ``tool`` (the
 script, or ``containers/run.sh``, by its path inside the set), ``exit``,
 ``args`` (what the script was handed) and ``cwd`` (where it ran, so a relative
-argument can be read). Every ending other than 0 is written, findings included;
+argument can be read). A script that fell over adds ``fault``: the exception's
+type, where in the set it was raised, and the file it was reading -- never the
+exception's words, which can quote that file. Every ending other than 0 is written, findings included;
 which of them stop the run is ``stop_causes``'s to say, in one place, when the
 file is read.
 
@@ -47,7 +49,9 @@ over the same stage of the same run after it fixed its own slip, and passing,
 covers the earlier ending (``check_failed_calls.py``); without a line for the
 pass, nothing would say the pass happened, since a 0 is not written to
 ``failed-calls.jsonl``. The failed line stays where
-it is: the screens check counts it after the run.
+it is: the screens check counts it after the run. A script that had fallen over
+and now ran through is written there as well, so the next fall is counted from
+one again (``times_fallen_over``).
 
 CLI (for ``containers/run.sh``, which has no Python of its own around it):
   failed_call_lines.py append --tool <path> --exit N [-- args...]
@@ -103,26 +107,53 @@ def plugin_relative(tool):
         return str(tool)
 
 
-def append(tool, code, args=(), cwd=None):
+def append(tool, code, args=(), cwd=None, fault=None):
     """Write one line for a call that ended ``code``; True when written.
 
-    A 0 is written only for a stopping check, and to ``PASSES``."""
+    A 0 is written, to ``PASSES``, only for a stopping check and for a script
+    that had fallen over since it last ran to its end. ``fault`` is how a
+    script fell over (``containers/entry.py``)."""
     if not code:
-        if plugin_relative(tool) not in stopping_checks():
+        if plugin_relative(tool) not in stopping_checks() \
+                and not falls_since_it_ran(cwd or os.getcwd(), tool):
             return False
         return _write(PASSES, tool, 0, args, cwd)
-    return _write(RELATIVE, tool, code, args, cwd)
+    return _write(RELATIVE, tool, code, args, cwd, fault)
 
 
-def _write(relative, tool, code, args, cwd):
+def falls_since_it_ran(tree, tool):
+    """The faults of ``tool``'s calls that fell over since one of its calls
+    last came to an ending of its own (a pass, a finding, a refusal)."""
+    name = plugin_relative(tool)
+    passed = max((str(line.get("at")) for line in read(tree, PASSES)
+                  if line["tool"] == name), default="")
+    faults = []
+    for line in read(tree):
+        if line["tool"] != name:
+            continue
+        if line.get("fault") is None:
+            faults = []
+        elif str(line.get("at")) > passed:
+            faults.append(line["fault"])
+    return faults
+
+
+def times_fallen_over(tree, tool, fault):
+    """How many times ``tool`` fell over this way since it last ran to its end."""
+    return falls_since_it_ran(tree, tool).count(fault)
+
+
+def _write(relative, tool, code, args, cwd, fault=None):
     cwd = Path(cwd or os.getcwd())
     work = cwd / relative.parent
     try:
         if not work.is_dir():
             return False
-        line = json.dumps({"at": now_iso(), "tool": plugin_relative(tool),
-                           "exit": int(code), "args": [str(a) for a in args],
-                           "cwd": str(cwd)}, ensure_ascii=False)
+        line = {"at": now_iso(), "tool": plugin_relative(tool),
+                "exit": int(code), "args": [str(a) for a in args], "cwd": str(cwd)}
+        if fault is not None:
+            line["fault"] = fault
+        line = json.dumps(line, ensure_ascii=False)
         fd = os.open(str(cwd / relative), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         try:
             os.write(fd, (line + "\n").encode("utf-8"))

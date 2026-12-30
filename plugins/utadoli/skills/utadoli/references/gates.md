@@ -24,11 +24,13 @@ Two gate kinds -- the internal identifiers, carried in the ledger's `gate.kind` 
   resolved in place. A **hard failure** at any stage fails closed.
 
 **The two kinds record the ledger entry at different moments**. An
-auto-advance gate's decision follows from the stage's own result, so it is known
-before the entry is written and the whole of step 5 is one call. A
+auto-advance gate's decision follows from the stage's own result, so
+`finalize_and_record.py` fills it in, nobody writes it, and the whole of step 5
+is one call. (`approved` is a person's answer; an auto-advance entry never says
+it, and the tool refuses one that does.) A
 manual-approval gate's decision does not exist until the gate has been held, and
-the gate has to show the finalized file (Showing the evidence, below) -- so the
-order at those five stages is finalize, gate, then append, and the append is the
+the gate has to show the finalized file (Showing the evidence, below). So the
+order at those five stages is finalize, gate, then append. The append is the
 same tool's second half (`finalize_and_record.py --already-finalized`), never an
 entry assembled by hand. One consequence is worth naming: the stage's `ended_at`
 is taken after the gate, so the interval `started_at`..`ended_at` contains the
@@ -587,6 +589,7 @@ the ledger as a grounds reference (`path` + `content_hash` + a stable exception
 `id`). A manual-approval gate also records the person's disposition (`resolved` /
 `accepted` / `rejected`) and a short note; an auto-advance gate
 carries without disposing, which is what its `carried-forward` decision means.
+Its gate file is `{"carried_exceptions": [...]}` and nothing more.
 The stable `id` (stage + location + kind) lets a disposition be re-applied across
 re-runs.
 
@@ -952,8 +955,9 @@ the screen to go back to). Do not take another. The ways:
   and asks again (The approver, above).
 - `write-and-report`, `propose-rewrite` -- stage 1 scope's per-item steps (The stage 1
   scope declaration gate, below).
-- `check-name`, `sample-wrong` -- stage 7 conclusion's checks of a name as it is
-  given and of a sampled file found wrong (that stage's SKILL.md, Gate).
+- `check-name`, `sample-wrong`, `unit-wrong` -- stage 7 conclusion's checks of a
+  name as it is given, of a sampled file found wrong and of a unit's license
+  found wrong (that stage's SKILL.md, Gate).
 - `send-back` -- nothing at this gate is recorded as approved; the run goes
   again from the stage the choice names (`scope`, `conclusion`, the stage that
   raised the exception, or the stage named on screen; on a screen whose
@@ -1213,9 +1217,10 @@ stands is still the act of confirming, and a line that tells it is what lets the
 exit hook hold the file against what the person was shown.
 
 **The six usage values are asked on choice screens instead**, after the build
-steps are confirmed: where copies go (`where-copies-go`), how it is used in what
-is provided (`how-used`, followed by `how-other-oss-uses` when its answer leads
-there), and whether the source was changed (`upstream-changed`). Each screen is
+steps are confirmed. The screens ask whether copies are distributed
+(`where-copies-go`), how it is used in what is provided (`how-used`), and
+whether the source was changed (`upstream-changed`). `how-other-oss-uses`
+follows `how-used` when its answer leads there. Each screen is
 one decision, and choosing on it is the confirmation. The words and the table
 that turns an answer into values are the scope skill's
 `references/usage-choices.json`; nothing on these screens is yours to write,
@@ -1428,14 +1433,15 @@ Per gate, that is five steps:
    `item_wording`) and the tool puts the sentence in, byte for byte, with the
    `wording_ref` the schemas define. The reference lists the sentences that are
    still the run's draft (`kept_as_drafted`), from comparing the file with the
-   draft placed in step 1, and those the person named on the `my_own_words` line
-   (`given_by_person`); the tool refuses when that draft is not in the run, or
+   draft placed in step 1. It also lists those the person named on the `my_own_words`
+   line (`given_by_person`). The tool refuses when that draft is not in the run, or
    when the draft carries that line. **It refuses a field you have already filled
    with text**: the sentence comes from the wording file, not from the field. It also prints the
-   sentences this artifact did not ask for: one file can serve two artifacts
-   (stage 10 verification's carries the checks and the signature's acknowledged points), so
-   whether a confirmed sentence reached anything at all is asked when the run
-   closes (invariant I15), not here. A confirmation that reaches nothing was
+   sentences this artifact did not ask for. One file can serve two artifacts:
+   stage 10 verification's carries the checks and the signature's acknowledged points. So
+   whether a confirmed sentence reached anything at all is not asked here, but when the run
+   closes (invariant I15). Of the acknowledged points it is asked when
+   `build_attestation.py` writes the signature record. A confirmation that reaches nothing was
    thrown away, and the person cannot see that it was.
 5. **Report the write inside a block**, in a [For information] frame. Build it, do not compose it:
 
@@ -1592,7 +1598,7 @@ leaving the next reader to infer it from a file that is not there.
 
 ## Say where the run stopped (any stage)
 
-**When a check stops the run, record the stop before you say anything, and put the screen up from the record.** A check stops the run when it finds something that must not reach a person or a recipient. Such checks are stage 10 verification's blocking checks, and the same checks run again at the end of the stage that made what they look at (stage 4 trace and stage 9 report, through `check_run_consistency.py --stage`). They also include the declaration-versus-build comparison at the end of stage 4 trace, the SPDX id check over a stage's own output, and the names check in stage 2 source and stage 4 trace. **A call that ended a way the run cannot go past stops it too**. Such calls are a script that fell over (70), `containers/run.sh` refusing on the machine's account (69), and `preflight.py` refusing the image (2 or 3). They also include `render_signing_screen.py` refusing to build its screen (1), and `validate.py` refusing a record a stage's tool wrote (1). Which endings those are is the tool's (`stop_causes.failed_call_key`), not yours, and the exit hook holds a turn in which one ended unrecorded or with none of its screens up. The tools write their own endings (`scripts/failed_call_lines.py`), so the hook sees such a call however it was joined to other commands, and holds every turn until a stop is recorded for it. A stopping check that found something is held the same way. `check_run_consistency.py` ending with 1, `check_declared_vs_built.py` with 3 and `check_spdx_ids.py` with 3 (`stop_causes.STOPPING_CHECK_ENDINGS`) are held until a stop recorded from that check's report covers them. So the screen a person sees after such a finding is the tool's, never one you wrote around it. A stop that leaves nothing in the run lets the screen name a cause the orchestrator guessed, and the next session opens on a manifest that looks like a stage half-way through.
+**When a check stops the run, record the stop before you say anything, and put the screen up from the record.** A check stops the run when it finds something that must not reach a person or a recipient. Such checks are stage 10 verification's blocking checks, and the same checks run again at the end of the stage that made what they look at (stage 4 trace and stage 9 report, through `check_run_consistency.py --stage`). They also include the declaration-versus-build comparison at the end of stage 4 trace, the SPDX id check over a stage's own output, and the names check in stage 2 source and stage 4 trace. **A call that ended a way the run cannot go past stops it too**. One such call is a script that fell over and ended with 70. (One that ended with 2 wrote nothing and is called again: orchestrator SKILL.md, Helper scripts.) The others are `containers/run.sh` refusing on the machine's account (69), and `preflight.py` refusing the image (2 or 3). They also include `render_signing_screen.py` refusing to build its screen (1), and `validate.py` refusing a record a stage's tool wrote (1). Which endings those are is the tool's (`stop_causes.failed_call_key`), not yours, and the exit hook holds a turn in which one ended unrecorded or with none of its screens up. The tools write their own endings (`scripts/failed_call_lines.py`), so the hook sees such a call however it was joined to other commands, and holds every turn until a stop is recorded for it. A stopping check that found something is held the same way. `check_run_consistency.py` ending with 1, `check_declared_vs_built.py` with 3 and `check_spdx_ids.py` with 3 (`stop_causes.STOPPING_CHECK_ENDINGS`) are held until a stop recorded from that check's report covers them. So the screen a person sees after such a finding is the tool's, never one you wrote around it. A stop that leaves nothing in the run lets the screen name a cause the orchestrator guessed, and the next session opens on a manifest that looks like a stage half-way through.
 
 1. **Record**: `scripts/run_stop.py record --run <run-dir> --after <the stage that ran the check> (--verification <run>/verification-result.json | --consistency <the stage-end report of check_run_consistency.py> | --declared-vs-built <the comparison's report> | --spdx-ids <check_spdx_ids.py's report over the stage's output> | --names | --failed-call --tool <the script, or containers/run.sh for its own 69> --exit <the call's exit code> [--target <the record validate.py checked>])`. `--failed-call` takes the call as it ended, so record it before calling the tool again. `--names` reads the record `check_names.py` left for the stage named by `--after`, and writes no name into the entry. It appends one entry per blocking check to the manifest's `stops`, with the cause the tool holds for that check (`stop_causes.py`: the tool's output, the machine or a place the run fetches from, a value the person entered, or the declaration). **Never say the cause yourself.** Exit 3 means a check the tool does not know the cause of: say so as [For information], write it to the run's notes file, and put up the screen without the block -- a block with a guessed cause is the failure this rule removes.
 2. **Render the screens**: `scripts/render_stop_screen.py --run <run-dir> --stop <n>` for each entry `record` printed. It prints the stop's screens in English, one subject each (One subject per screen, above). The first is a [For information] screen. It says first that nothing the person decided is lost, naming every gate they approved. Then it says whose fault it is, what was found with the real paths, why that stops the run, and the block (`render_run_stopped.py`'s, unchanged; its words are in [screen-names.md](screen-names.md)). Next, for the declaration, comes an [Action needed] screen with the two fixes to choose from, and for the machine, one with how to fix it and go on. For the tool's output, a [For information] screen says what to do once a fixed version is out. It gives where fixed versions are listed, the resume text in a paste frame, what happens to the person's decisions, and what "close it" does. A stop that ends the run is one [Action needed] screen. No screen of a stop asks for a report, and neither do you (a person whose run stopped cannot finish it whether they report or not, and the repository's contributing guide already says how to report). Only when the person asks how to report, or where to tell someone, put up the one screen `scripts/render_stop_screen.py --run <run-dir> --stop <n> --report` prints: where to report and the lines to paste. It refuses a stop whose cause is not the tool's output; say then that the tool did nothing wrong there, as [For information]. **Write none of these sentences yourself**: they are in [stop-sentences.md](stop-sentences.md), one set per check, and the tool fills them from the stop's record. Exit 1 means it could not fill one -- a moved file, or a value the stop does not have: say that as [For information] rather than writing the sentence. **One set of screens per stop**: two checks that stopped the run at once differ in who is at fault and in what fixes them. When there is more than one, open with a screen that gives the number and which checks.

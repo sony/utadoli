@@ -8,22 +8,29 @@
     "three questions (a fourth follows one of the answers). On each of them:",
     "  - \"None of these fits\" asks you the same thing item by item instead.",
     "  - \"I don't know\" lets the run go on with the answer under which the",
-    "    most obligations apply: copies go outside your organization inside a",
-    "    device that individuals or households buy, and are also used over a",
-    "    network; your own non-public program links it statically; the source",
-    "    was changed. You are asked again when the obligations are worked out."
+    "    most obligations apply: you distribute copies inside a device that",
+    "    individuals or households buy, and people also use it over a network;",
+    "    your own non-public program links it statically; the source was",
+    "    changed. You are asked again when the obligations are worked out."
   ],
   "screens": [
     {
       "key": "where-copies-go",
-      "title": "Where do copies of it go?",
-      "question": "Where do copies of it go? Choose every one that applies.",
+      "title": "Do you distribute copies of this software?",
+      "question": "Do you distribute copies of this software? Choose every one that applies.",
+      "explanation": [
+        "Many licenses ask you to pass on things such as copyright notices, license",
+        "texts and source code to the people who receive the copies you distribute",
+        "(some licenses say \"convey\"). Some ask for something even when you",
+        "distribute no copies. What counts as distribution depends on the license",
+        "and on the law that applies. If you are not sure, ask your legal team or a",
+        "lawyer."
+      ],
       "pick": "many",
       "rules": {
         "distribution": [
           {"if-any": ["consumer-device", "business-equipment", "software-handed-out"], "value": "external"},
-          {"if-any": ["within-organization"], "value": "internal"},
-          {"if-any": ["over-network"], "value": "none"}
+          {"if-any": ["over-network", "not-distributed"], "value": "none"}
         ],
         "network-service": [
           {"if-any": ["over-network"], "value": true},
@@ -36,19 +43,16 @@
       },
       "choices": [
         {"key": "consumer-device",
-         "lines": ["Inside a device that individuals or households buy and use, provided",
-                   "outside your organization"]},
+         "lines": ["Yes, inside a device that individuals or households buy and use"]},
         {"key": "business-equipment",
-         "lines": ["Inside equipment made only for business use, provided outside your",
-                   "organization"]},
+         "lines": ["Yes, inside equipment made only for business use"]},
         {"key": "software-handed-out",
-         "lines": ["As software handed outside your organization, not built into a device",
-                   "(the form it takes is asked later, for each item you provide)"]},
+         "lines": ["Yes, as software, not built into a device (the form it takes is asked",
+                   "later, for each item you provide)"]},
         {"key": "over-network",
-         "lines": ["To people outside your organization over a network, who use it",
-                   "without receiving a copy"]},
-        {"key": "within-organization",
-         "lines": ["Only within your organization"]},
+         "lines": ["People use it over a network without receiving a copy"]},
+        {"key": "not-distributed", "alone": true,
+         "lines": ["No, and no one uses it over a network (choose this one alone)"]},
         {"key": "none-fits", "alone": true,
          "item-by-item": ["distribution", "network-service", "user-product"],
          "lines": ["None of these fits (choose this one alone)"]},

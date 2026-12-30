@@ -52,7 +52,7 @@ trace: on                         # Whether to build so that which sources each 
                                   #   Without this line it is treated as on (traced).
 
 usage-answers:                    # What was chosen on the screens that ask how it is used, kept by the choice's name
-  where-copies-go: [software-handed-out]   # Where copies of it go
+  where-copies-go: [software-handed-out]   # Whether copies are distributed
   how-used: [shared-library]      # How it is used in what you provide
   upstream-changed: [not-changed] # Whether the upstream source was changed before building
 
@@ -71,24 +71,25 @@ usage:                            # How this component is used. The obligations 
                                   #   dynamic-link = dynamically linked / static-link = statically linked / source-integration = source copied in
     value: dynamic-link
     reason: Derived from choice 1 on the screen 'How is it used in what you provide?'
-  distribution:                   # Who receives copies. external = outside the organization / internal = inside the organization only /
-                                  #   none = no one receives a copy (only run on your own servers, for example).
-                                  #   With internal and none, this tool's default fires none of the obligations that handing over a copy
-                                  #   triggers. If network-service is true, the network use case of the obligation data still fires.
+  distribution:                   # Whether you distribute copies. external = copies are distributed /
+                                  #   none = no copies are distributed.
+                                  #   With none, the obligations that come with distribution are not listed.
+                                  #   If network-service is true, the obligations that come with use over a
+                                  #   network are listed.
     value: external
-    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+    reason: Derived from choice 3 on the screen 'Do you distribute copies of this software?'
   partner:                        # What it is combined with. proprietary = own non-public code / other-oss = other OSS / standalone = nothing
     value: proprietary
     reason: Derived from choice 1 on the screen 'How is it used in what you provide?'
   network-service:                # Whether its functions are offered over a network (it selects the network use case of the obligation data). true / false
     value: false
-    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+    reason: Derived from choice 3 on the screen 'Do you distribute copies of this software?'
   user-product:                   # Whether it is provided built into a device that individuals or households buy and use. true / false
                                   #   When true, the obligation data's case for such devices is selected.
                                   #   Of the six items, only this line is optional. Without it, the run says it was not judged
                                   #   (it is not dropped silently). Leaving it out and false are different things
     value: false
-    reason: Derived from choice 3 on the screen 'Where do copies of it go?'
+    reason: Derived from choice 3 on the screen 'Do you distribute copies of this software?'
 
 distribution-units:               # The units you provide. Listing them is what defines what is provided.
                                   #   It also decides which files stage 7 conclusion asks you about: the source files built
@@ -98,7 +99,9 @@ distribution-units:               # The units you provide. Listing them is what 
     type: shared-library          # Kind label (shared-library / executable and so on, free)
     distribution-form: binary     # The form this unit's files are handed over in. source = as source / binary = not source /
                                   #   source-and-binary = both. It is about this unit's files, not the whole source tree
-    files:                        # The files that make up this unit (exact relative paths after install)
+    files:                        # The files that make up this unit (exact relative paths after install). List the real
+                                  #   file: a symbolic link to it (usr/lib/libfoo.so.1) needs no line of its own, because
+                                  #   stage 4 trace records what each link points at
       - usr/lib/libfoo.so.1.2.3
 
 non-distribution-units:           # Units considered as candidates and decided not to be distributed (one entry = one judgment).

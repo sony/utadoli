@@ -120,13 +120,20 @@ cell wrong, the orchestrator runs this again with `--sample-found-error <the
 reason code>`: that way of settling is asked one cell at a time for the rest of
 the run, and the record says why.
 
+**The section lists the distribution units too** (`settled.units`). Stage 8
+derives every obligation from a unit's conclusion, so an approval that names
+only files would leave out the value everything after it rests on. A unit the
+script decided is in the one approval, with its conclusion; one it left open is
+asked by itself, and so is one whose license the person gave after seeing the
+approval (`--unit-answered <unit>`): neither is in the approval.
+
   order_gate_items.py --conclusion conclusion-machine.json \
       --obligation-db .work/obligations/osloc/<ver> \
       [--categories .work/license-categories/scancode/<ver>/categories.json] \
       [--compatibility-matrix .work/compatibility/osadl/<ver>] \
       [--scope distribution-scope.yaml] [--license-policy licenses.json] \
       [--scan <run>/stages/scan-result.json] \
-      [--sample-found-error <reason code> ...] \
+      [--sample-found-error <reason code> ...] [--unit-answered <unit> ...] \
       [--ranking <run>/reference/license-ranking.json] [--out ordered.json]
 
   order_gate_items.py --assessment assessment-result.json \
@@ -163,6 +170,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import license_tier  # noqa: E402
+import scope_usage  # noqa: E402
 
 # Cells that are never merged into a batch (the conclusion gate's own rule).
 ALWAYS_ALONE = {"confident-detection-over-inheritance"}
@@ -327,6 +335,16 @@ def read_usage(scope_path):
             usage[key.strip()] = (True if value in ("true", "True")
                                   else False if value in ("false", "False")
                                   else value.strip("\"'"))
+    return usage
+
+
+def checked_usage(scope_path, tool):
+    """``read_usage``, stopping where a value of the declaration is refused."""
+    usage = read_usage(scope_path)
+    try:
+        scope_usage.values(usage)
+    except scope_usage.UsageError as error:
+        sys.exit(f"{tool}: {scope_path}: {error} -- fail closed")
     return usage
 
 
@@ -759,7 +777,7 @@ def assessment_items(assessment, db_dir, categories, usage, policy):
     return items
 
 
-def finish(items):
+def finish(items, usage):
     """Sort, rank, and say why each item is where it is.
 
     Items agreeing on every axis take the same rank and say how many share it,
@@ -772,7 +790,7 @@ def finish(items):
         if key != previous:
             rank, previous = rank + 1, key
         where = item.pop("_where")
-        reason = f"{where}; {license_tier.says(item['burden'])}"
+        reason = f"{where}; {license_tier.says(item['burden'], usage)}"
         combination = item.get("unit_combination")
         if combination:
             # First, because it is the reason this row is where it is.
@@ -797,7 +815,24 @@ def finish(items):
     return items
 
 
-def settled_section(items, conclusion, scan_status, failed_methods):
+UNITS_SAY = ("the script put each unit's license together from what the scanner "
+             "found in the files built into it, before any answer at this gate; "
+             "a unit whose license no longer matches its files' answers is asked "
+             "about by itself after this approval")
+
+
+def settled_units(conclusion, answered_units):
+    """Each distribution unit, and whether the one approval covers it."""
+    return [{"id": cell.get("id"), "unit": cell.get("unit"),
+             "concluded": cell.get("concluded"),
+             "asked": ("approved-once" if cell.get("status") == "decided"
+                       and cell.get("unit") not in answered_units
+                       else "one-at-a-time")}
+            for cell in conclusion.get("units") or []]
+
+
+def settled_section(items, conclusion, scan_status, failed_methods,
+                    answered_units=()):
     """What the gate approves once, and what was checked before it may be.
 
     Read off the finished items, so the ranks and the groups it names are the
@@ -877,6 +912,8 @@ def settled_section(items, conclusion, scan_status, failed_methods):
         "cell_count": sum(item["cell_count"] for item in settled_items),
         "decided_cells": len(decided),
         "asked_one_at_a_time": sum(item["cell_count"] for item in alone_items),
+        "units_say": UNITS_SAY,
+        "units": settled_units(conclusion, set(answered_units)),
         "methods": [methods[code] for code in order],
         "conditions": conditions,
         "returned_by_sample": [{"machine_reason_code": code, "says": METHOD_SAYS[code]}
@@ -932,6 +969,11 @@ def main(argv=None):
                     help="stage 7 only: a way of settling whose sampled file the "
                          "person found wrong; every cell settled that way is "
                          "then asked one at a time (repeatable)")
+    ap.add_argument("--unit-answered", action="append", default=[],
+                    metavar="UNIT",
+                    help="stage 7 only: a distribution unit whose license the "
+                         "person gave by itself, so the one approval does not "
+                         "cover it (repeatable)")
     ap.add_argument("--out", help="write JSON here instead of stdout")
     args = ap.parse_args(argv)
 
@@ -940,8 +982,10 @@ def main(argv=None):
     if args.compatibility_matrix and not args.conclusion:
         sys.exit("order_gate_items: --compatibility-matrix is stage 7's axis 0; "
                  "stage 8 judges the combination itself")
-    if (args.scan or args.sample_found_error) and not args.conclusion:
-        sys.exit("order_gate_items: --scan and --sample-found-error are stage 7's")
+    if (args.scan or args.sample_found_error or args.unit_answered) \
+            and not args.conclusion:
+        sys.exit("order_gate_items: --scan, --sample-found-error and "
+                 "--unit-answered are stage 7's")
     unknown = [code for code in args.sample_found_error if code not in METHOD_SAYS]
     if unknown:
         sys.exit(f"order_gate_items: --sample-found-error {', '.join(unknown)} is not "
@@ -950,7 +994,7 @@ def main(argv=None):
     if not db_dir.is_dir():
         sys.exit(f"order_gate_items: obligation DB dir not found: {db_dir} -- fail closed")
     categories = license_tier.load_categories(args.categories)
-    usage = read_usage(args.scope)
+    usage = checked_usage(args.scope, "order_gate_items")
     policy = license_tier.load_policy(args.license_policy)
 
     matrix, matrix_pin = None, None
@@ -963,6 +1007,11 @@ def main(argv=None):
     doc = json.loads(source.read_text(encoding="utf-8"))
     scan_status = read_scan_status(args.scan)
     if args.conclusion:
+        absent = sorted(set(args.unit_answered)
+                        - {cell.get("unit") for cell in doc.get("units") or []})
+        if absent:
+            sys.exit(f"order_gate_items: --unit-answered {', '.join(absent)} is not "
+                     "a distribution unit of this conclusion -- fail closed")
         items = conclusion_items(doc, db_dir, categories, usage, policy, matrix,
                                  scan_status, args.sample_found_error)
         axes = ["combinations the matrix does not settle first",
@@ -983,7 +1032,7 @@ def main(argv=None):
                 # The site's timestamp, as stage 8 records it.
                 "compatibility_matrix": (
                     matrix_pin.get("timestamp") if matrix_pin else None)}
-    items = finish(items)
+    items = finish(items, usage)
     if args.ranking:
         based_on["ranking"] = check_against_ranking(items, Path(args.ranking))
     if args.conclusion:
@@ -1000,7 +1049,8 @@ def main(argv=None):
     if args.conclusion:
         out["ask_alone_table"] = [dict(row) for row in ASK_ALONE]
         out["settled"] = settled_section(items, doc, scan_status,
-                                         args.sample_found_error)
+                                         args.sample_found_error,
+                                         args.unit_answered)
         out["not_asked"] = not_asked_section(doc)
     text = json.dumps(out, indent=2, ensure_ascii=False) + "\n"
     if args.out:

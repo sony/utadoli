@@ -25,24 +25,24 @@
 # The values change only with a new release of the plugin (containers/README.md,
 # "When the versions change").
 image utadoli:dev
-arg UBUNTU_BASE ubuntu:noble-20261120.1@sha256:270ed5203fb579a92ab056b33387b0e9ad8ab82fe3ffdeee6b60984a245918fb
-arg APT_SNAPSHOT 20261127T000000Z
+arg UBUNTU_BASE ubuntu:noble-20261214@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+arg APT_SNAPSHOT 20261230T000000Z
 arg ESSTRA_REF v0.6.0
 expect ubuntu 24.04
 expect platform linux/amd64
-expect ubuntu_base ubuntu:noble-20261120.1@sha256:270ed5203fb579a92ab056b33387b0e9ad8ab82fe3ffdeee6b60984a245918fb
-expect apt_snapshot 20261127T000000Z
-expect debian_packages sha256:e95eeb1d223fd4b12be4498a346874e57d394da001bee768714179feed080b77
-expect scancode_packages sha256:250c6703df30010113ed46d43170f6e409552bc2d834bacead5f689fd8c23fea
-expect helper_packages sha256:cc8568fc957749f3c5b050140d04a275eed4565e45b577483684c79f50194957
+expect ubuntu_base ubuntu:noble-20261214@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+expect apt_snapshot 20261230T000000Z
+expect debian_packages sha256:12d5571a942e181faf25a2a2d4510ef27637c1447ae80734a72391e9dc40d290
+expect scancode_packages sha256:64aa41d379ad5b85299d9c453cb119ef5a038a3eff03d2f864a71e98ce12fddf
+expect helper_packages sha256:9fb57a1cda58042c61254c3e7acf43df50fe829cd6d5423a7d9d96f0bb1b85ea
 expect gcc 13
 expect esstra_commit 96e9b127a18efcb95a1522b79d0398bfbe828537
 expect scancode ScanCode version: 32.5.0
 expect python Python 3.12.3
 expect jsonschema 4.26.0
 expect referencing 0.37.0
-expect pyyaml 6.0.4
+expect pyyaml 6.0.5
 expect spdx-tools 0.8.5
-expect cyclonedx-python-lib 11.13.0
+expect cyclonedx-python-lib 11.14.0
 expect requests 2.34.2
 expect packageurl-python 0.17.6

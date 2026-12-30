@@ -40,20 +40,31 @@ arrive as inputs and are never invented):
       --signer-org ORG --signed-at 2026-07-02T01:06:05Z --out OUT.json
 
 --acknowledged is a JSON array of {item, note?, grounds_ref?} written at the
-gate in the signer's words. --signed-at is passed in, not sampled, so the
+gate in the signer's words. Every point in the run's confirmed file
+(``overrides/verification-wording.yaml``) has to be in it, as confirmed: the
+closing consistency check runs before this record exists and leaves that
+question to this script, and a point left out would be a confirmation thrown
+away with nobody told. The other way round, a point that file does not hold is
+refused, for nobody confirmed it. --signed-at is passed in, not sampled, so the
 transform stays deterministic. Deliverable roles derive from the canonical
 layout: ATTRIBUTION_NOTICES.txt -> attribution-notices, LICENSES/* ->
 license-texts. The assurance
 block (schema-optional) is not written: this version has no rule to derive it
 from.
 
-Standard library only (runs with the container python3).
+Standard library only, except that reading the confirmed file needs PyYAML
+(through ``wording``).
 """
 import argparse
 import hashlib
 import json
 import sys
 from pathlib import Path
+
+# wording.py lives in the orchestrator skill's scripts/; from this file,
+# parents[2] is the plugin's skills/ directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utadoli" / "scripts"))
+import wording  # noqa: E402  (the confirmed file, read one way)
 
 
 def sha256_of(path):
@@ -71,6 +82,34 @@ def deliverable_role(rel_path):
     if rel_path.startswith("LICENSES/"):
         return "license-texts"
     return None
+
+
+def points_apart(run_dir, acknowledged):
+    """``(left out, not confirmed)``: the points of the confirmed file that
+    ``acknowledged`` does not hold as confirmed (by name, with every sentence, and
+    taken from the file as it is now), and the entries of ``acknowledged`` that
+    are no point of that file."""
+    path = run_dir / wording.POINTS_FILE
+    confirmed, digest = {}, None
+    if path.is_file():
+        try:
+            wordings = wording.load(path)
+        except wording.WordingError as error:
+            sys.exit(f"build_attestation: {error} (fail closed)")
+        confirmed = {name: wordings[name] for name in wording.points(wordings)}
+        digest = sha256_of(path)
+    held, unconfirmed = {}, []
+    for point in acknowledged:
+        ref = point.get("wording_ref") or {}
+        if ref.get("path") == wording.POINTS_FILE and ref.get("name") in confirmed:
+            held[ref["name"]] = point
+        else:
+            unconfirmed.append(str(ref.get("name") or point.get("item")))
+    left_out = [name for name, sentences in confirmed.items()
+                if name not in held
+                or held[name]["wording_ref"].get("content_hash") != digest
+                or any(held[name].get(field) != text for field, text in sentences.items())]
+    return left_out, unconfirmed
 
 
 def main():
@@ -138,6 +177,25 @@ def main():
     acknowledged = json.loads(Path(args.acknowledged).read_text(encoding="utf-8"))
     if not isinstance(acknowledged, list):
         sys.exit("build_attestation: --acknowledged must be a JSON array")
+    if not all(isinstance(point, dict) for point in acknowledged):
+        sys.exit("build_attestation: every entry of --acknowledged must be an object "
+                 "({item, note?, grounds_ref?})")
+    left_out, unconfirmed = points_apart(run_dir, acknowledged)
+    if unconfirmed:
+        sys.exit(
+            f"build_attestation: --acknowledged holds {len(unconfirmed)} point(s) that "
+            f"are not in {wording.POINTS_FILE} ({', '.join(unconfirmed)}) -- nobody "
+            "confirmed them, so take them out, or have the person confirm them in "
+            "that file, and call again (fail closed)"
+        )
+    if left_out:
+        sys.exit(
+            f"build_attestation: --acknowledged does not hold {len(left_out)} point(s) "
+            f"as the person confirmed them in {wording.POINTS_FILE} "
+            f"as it is now ({', '.join(left_out)}) -- name each that is missing, fill "
+            "the whole list from that file with apply_wording.py (it fills again what "
+            "was filled earlier) and call again (fail closed)"
+        )
 
     signer = {"name": args.signer_name, "source": "declared"}
     if args.signer_org:

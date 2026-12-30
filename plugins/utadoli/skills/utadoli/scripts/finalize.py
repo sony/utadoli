@@ -15,7 +15,9 @@ calls this tool, which:
             plans the archiving of any version already at that final name; a
             mismatch, a missing file, a path that is not a known run location,
             a contracted record staged at another place (``validate.py``,
-            where a contracted record belongs), an unvalidated artifact, or an
+            where a contracted record belongs), an unvalidated artifact, a
+            record ``check_run_consistency.py`` would stop the run for once it
+            is in place (I3, I15, I16), or an
             archive name that cannot be derived fails closed and finalizes
             NOTHING.
   pass 2 -- moves the superseded version aside (``place_in_run.apply_archive``),
@@ -40,7 +42,8 @@ CLI: ``finalize.py --run <run-dir> --meta <result-meta.json> [--no-register]
         [--seq N]``
 Output: ``{"finalized": [{"final","content_hash","role","archived"?}, ...]}`` on
 stdout (``archived`` names the ``.history/`` path when a version was set aside).
-Exit: 0 ok; 2 usage / load; 3 hash mismatch, missing staged file, or an archive
+Exit: 0 ok; 2 usage / load; 3 any refusal of pass 1: a hash mismatch, a missing
+staged file, a record the run's own check would stop the run for, an archive
 name that cannot be derived and no ``--seq`` states it (fail-closed, before any
 rename); 4 finalized but not indexed (no manifest.json -- the renames have
 already happened; init the manifest and re-register before proceeding).
@@ -167,6 +170,23 @@ def finalize_staged(run, meta, register=True, seq=None):
         if archive:
             reserved.add(archive["to"])
         plan.append((staged, run / final_rel, final_rel, declared, w.get("role"), archive))
+
+    # The run's own check reads these files once they are in place, and what it
+    # finds then is a stop. Asked here, the same finding is a file to correct.
+    incoming = {}
+    for staged, _, final_rel, *_ in plan:
+        if final_rel.endswith(".json"):
+            try:
+                incoming[final_rel] = json.loads(staged.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue  # not a record this check reads
+    from check_run_consistency import would_stop_once_finalized  # it imports manifest
+    found = would_stop_once_finalized(run, incoming)
+    if found:
+        raise FinalizeError(
+            "the run's own check would stop the run for a staged file. Nothing "
+            "has been moved; correct the file, validate it and call again:\n  "
+            + "\n  ".join(found))
 
     # pass 2: archive the superseded version, then atomic rename (os.replace is
     # atomic within a filesystem).

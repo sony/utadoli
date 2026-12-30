@@ -37,14 +37,20 @@ gave it in the conversation). Comparing the files cannot see that; only the
 person's line in the file they confirmed can. Whose each sentence is comes from
 one place (``wording.whose``), the same one the block and the closing check ask.
 
+**An object filled earlier from the same file is filled again.** The person may
+change the file, or a point may be added to it, after a sentence was taken; the
+file is then placed again and every sentence taken from it has to be taken again.
+Its ``wording_ref`` names the wording, so the artifact is passed as it is: nobody
+turns the sentence back into a name by hand.
+
 Three rules, each fail-closed:
 
 1. **All the ``*_wording`` keys in one object point at one name.** The
    signature's acknowledged points carry two sentences (``item`` and ``note``)
    and are one confirmation, so one ``wording_ref`` describes them. Two names in
    one object would need two references, and the schemas define one.
-2. **A field that already holds text is refused.** Text already there means
-   the orchestrator wrote the sentence itself.
+2. **A field that already holds text, with no ``wording_ref`` beside it, is
+   refused.** Text already there means the orchestrator wrote the sentence itself.
 3. **A sentence the person confirmed that no reference picks up is reported, not
    refused.** One file can serve two artifacts -- stage 10's carries both the
    checks the person settled and the points they acknowledge in signing, and those
@@ -76,6 +82,12 @@ from manifest import register_files  # noqa: E402  (the run's one index)
 REF_KEY = re.compile(r"^(?P<field>[a-z][a-z0-9_]*)_wording$")
 
 
+# The fields a person's sentence is kept in, in the schemas and in stage 9 report's
+# decisions file. A wording of one sentence
+# does not say which of them it filled; the object does.
+SENTENCE_FIELDS = ("note", "comment", "item", "reason", "value")
+
+
 class ApplyError(Exception):
     """The artifact and the confirmed file do not fit together."""
 
@@ -102,6 +114,8 @@ def fill(node, wordings, ref, used, path=(), drafted=None, own=frozenset()):
             match = REF_KEY.match(key)
             if match:
                 wanted[match.group("field")] = node[key]
+        if not wanted:
+            wanted = take_out_filled(node, wordings, ref, path)
         if wanted:
             names = set(wanted.values())
             if len(names) > 1:
@@ -125,7 +139,7 @@ def fill(node, wordings, ref, used, path=(), drafted=None, own=frozenset()):
                 node[field] = wording.text_of(wordings, name, field)
                 value = wordings[name]
                 used.append((name, field if isinstance(value, dict) else None))
-                del node[f"{field}_wording"]
+                node.pop(f"{field}_wording", None)
                 filled += 1
             node["wording_ref"] = dict(
                 ref, name=name,
@@ -136,6 +150,38 @@ def fill(node, wordings, ref, used, path=(), drafted=None, own=frozenset()):
         for index, value in enumerate(node):
             filled += fill(value, wordings, ref, used, path + (f"[{index}]",), drafted, own)
     return filled
+
+
+def take_out_filled(node, wordings, ref, path):
+    """The names an object filled earlier from this same file asks for again, with
+    those sentences and the reference taken out of it; ``{}`` when it was not.
+
+    A point the signer acknowledges (``item``) takes every sentence its wording
+    holds now. Any other object asks for the fields it holds, and one that does not
+    show which field the sentence went into is refused, never left without its
+    reference.
+    """
+    earlier = node.get("wording_ref")
+    if not isinstance(earlier, dict) or earlier.get("path") != ref["path"]:
+        return {}
+    name = earlier.get("name")
+    asked = [field for field in SENTENCE_FIELDS if field in node]
+    entry = wordings.get(name) if isinstance(name, str) else None
+    if isinstance(entry, dict):
+        asked = list(entry) if "item" in entry and "item" in asked else \
+            [field for field in asked if field in entry]
+    elif len(asked) > 1:
+        said = [*(earlier.get("kept_as_drafted") or []),
+                *(earlier.get("given_by_person") or [])]
+        asked = [field for field in asked if field in said]
+    if not asked:
+        raise ApplyError(
+            f"{where(path)}: was filled from {name!r}, and which field holds that "
+            f"sentence cannot be told; name the wording there again (``note_wording`` "
+            f"and the like) in place of the sentence and its wording_ref")
+    for field in (*asked, "wording_ref"):
+        node.pop(field, None)
+    return {field: name for field in asked}
 
 
 def relative_to_run(wording_path, run):
@@ -202,14 +248,15 @@ def main(argv=None):
     # Not a failure here: another artifact of the same run may ask for these
     # (stage 10's file serves both the checks and the signature's acknowledged
     # points). Whether a confirmed sentence reached anything at all is I15's
-    # question, at the close of the run.
+    # question, at the close of the run, and for those points build_attestation.py's.
     left = wording.unused(wordings, used)
     if left:
         listed = ", ".join(f"{name}" + (f".{field}" if field else "")
                            for name, field in left)
         print(f"apply_wording: {len(left)} confirmed sentence(s) not asked for by "
               f"this artifact ({listed}). Another artifact of this run has to ask "
-              f"for them, or I15 will report them at the close")
+              f"for them, or the closing check (I15) or, for a point the signer "
+              f"acknowledges, build_attestation.py refuses the signature")
     return 0
 
 

@@ -33,6 +33,20 @@
             "type": "array",
             "items": { "type": "string" },
             "description": "List of paths placed in the install staging area."
+          },
+          "links": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The symbolic links among installed_files that point at another installed file. Absent when there is none. A link that points anywhere else is not listed here.",
+            "items": {
+              "type": "object",
+              "required": ["path", "target"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string", "description": "The link, spelled as in installed_files." },
+                "target": { "type": "string", "description": "The installed file the link points at, spelled as in installed_files." }
+              }
+            }
           }
         }
       }

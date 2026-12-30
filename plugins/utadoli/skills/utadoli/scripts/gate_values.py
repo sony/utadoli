@@ -245,10 +245,13 @@ def _text_source(run, selectors, key):
 
 
 def _settled(run, selectors, key):
-    count = ((_json(Path(run) / ORDERING).get("settled") or {}).get("cell_count"))
-    if count is None:
-        raise ValueError_(f"{ORDERING} counts no settled files")
-    return {"count": str(count)}
+    settled = _json(Path(run) / ORDERING).get("settled") or {}
+    count, units = settled.get("cell_count"), settled.get("units")
+    if count is None or not isinstance(units, list):
+        raise ValueError_(f"{ORDERING} does not say how many files and units are "
+                          "approved once; order the gate again")
+    return {"count": str(count),
+            "units": str(sum(1 for u in units if u.get("asked") == "approved-once"))}
 
 
 def _wording(run, selectors, key):

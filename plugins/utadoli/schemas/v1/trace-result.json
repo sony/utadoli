@@ -60,7 +60,7 @@
             "content_hash": { "$ref": "https://sony.github.io/utadoli/schemas/v1/common-defs.json#/$defs/contentHash" },
             "unit": {
               "type": "string",
-              "description": "Name of the distribution unit that this binary with records maps to. It matches scope's distribution-units[].name and conclusion's resolution_view[].unit (resolved by matching trace-diff's installations[] against distribution-units[].files by basename). It becomes the name of the preservation directory and the key of embedding-input/<unit>.spdx, which stage 9 report reads."
+              "description": "Name of the distribution unit that this binary with records maps to. It matches scope's distribution-units[].name and conclusion's resolution_view[].unit (resolved by matching trace-diff's installations[] against distribution-units[].files by basename, a symbolic link standing for the file it leads to). It becomes the name of the preservation directory and the key of embedding-input/<unit>.spdx, which stage 9 report reads."
             }
           }
         }

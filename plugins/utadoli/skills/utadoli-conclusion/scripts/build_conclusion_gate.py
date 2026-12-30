@@ -36,7 +36,8 @@ approval again after the stage was re-run stays with ``--gate-from-seq``.
   person's to dispose of, given in ``--dispositions``; one with neither a cell
   nor a disposition stops this tool.
 - ``displayed`` -- the items in the order the gate took them (the cells asked
-  one at a time, in the ordering's order, then the sampled cells, then any
+  one at a time, in the ordering's order, then the distribution units, then the
+  sampled cells, then any
   disposed exception not yet listed, so invariant I9 finds each), and the
   evidence: the run's own records the gate is built from, the files of the cells
   asked one at a time and of the sampled cells, and any file given in
@@ -113,9 +114,18 @@ def gate_open_refs(manifest, carried):
 def outside_lines(run):
     """The block the person reads on the [For information] screen: how many
     carried exceptions name a cell this gate does not ask about, and on which
-    files. Printed by the tool so that the run does not restate the list."""
+    files. Printed by the tool so that the run does not restate the list.
+
+    The screen comes up before the decision spec is placed in the run. A person
+    decides a cell outside the gate's scope only when the final is assembled from
+    that spec (``apply_conclusion_overrides.py``, exit 7), so with no spec yet
+    none of them is decided."""
     manifest = load(run / "manifest.json")
-    machine, ordering, spec = load(run / MACHINE), load(run / ORDERING), load(run / DECISIONS)
+    machine, ordering = load(run / MACHINE), load(run / ORDERING)
+    try:
+        spec = load(run / DECISIONS)
+    except FileNotFoundError:
+        spec = {"decisions": []}
     cells, by_path, decided, _how = cell_tables(machine, spec, ordering)
     counts = {}
     for rid, ref in gate_open_refs(manifest, machine.get("carried_exceptions") or []).items():
@@ -249,8 +259,9 @@ def build(run, dispositions, extra_evidence, by, at):
              if item.get("asked") == "one-at-a-time" for c in item.get("cells") or []]
     sample = [c["id"]
               for c in (ordering.get("settled") or {}).get("sample") or []]
+    units = [u["id"] for u in (ordering.get("settled") or {}).get("units") or []]
     items = []
-    for rid in alone + sample + [row["ref_id"] for row in resolutions]:
+    for rid in alone + units + sample + [row["ref_id"] for row in resolutions]:
         if rid not in items:
             items.append(rid)
 

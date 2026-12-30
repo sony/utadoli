@@ -66,14 +66,15 @@
 # wrapper passes through, and three are this wrapper's own:
 #
 #   2   the call is wrong -- an unknown option, no command, a command that is not
-#       the set's own, or --build on a directory prepare did not write. The
-#       caller corrects the call; nothing about the run has stopped.
+#       the set's own, or --build on a directory prepare did not write. Or a
+#       set script fell over before it changed anything (containers/entry.py).
+#       The caller corrects the call; nothing about the run has stopped.
 #   69  this wrapper refused for a reason of the machine it runs on -- where the
 #       shell stands, the pin, the record of the checked image, or the image
 #       itself (missing, or not the one checked). BSD sysexits.h EX_UNAVAILABLE.
 #       The run stops, and the cause is the environment.
-#   70  a set script ended in an exception it did not catch (containers/entry.py
-#       turns it into 70), or the names check of --build could not run.
+#   70  a set script ended in an exception it did not catch and the call cannot
+#       simply be made again (containers/entry.py says when), or the names check of --build could not run.
 #       sysexits.h EX_SOFTWARE. The run stops, and the cause is the tool's
 #       output.
 #
@@ -429,7 +430,7 @@ case "$(basename "$1")" in
       done
     fi
     # Every set script goes in through one entry, which turns an exception the
-    # script did not catch into exit 70 and passes every other exit through
+    # script did not catch into exit 2 or 70 and passes every other exit through
     # (containers/entry.py says why). Put in front of the script here, after
     # the network was decided from the script itself.
     RUNNER=$1

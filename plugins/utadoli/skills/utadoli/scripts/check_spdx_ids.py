@@ -33,7 +33,10 @@ fetch_spdx_license_ids.py), NOT from the library's bundled data -- the pin is
 ours. LicenseRef tokens are collected from the first parse and re-parsed as
 dynamic symbols; the WITH-position check stays strict throughout.
 
-CLI: ``check_spdx_ids.py --license-ids DIR TARGET... [--run-dir DIR] [--out FILE]``
+CLI: ``check_spdx_ids.py --license-ids DIR [TARGET...] [--run-dir DIR] [--out FILE]``
+With no TARGET, every output of the run at ``--run-dir`` that carries SPDX
+expressions is checked (``RUN_OUTPUTS``): the sweep at stage 9 report's end and
+before stage 10 verification, where the caller has nothing to choose.
 Target kinds are inferred from the file name (interpretation-result.json,
 aggregation-result.json, conclusion-machine.json, conclusion-result.json,
 assessment-result.json); the expression-field map below is 1:1 with
@@ -141,6 +144,16 @@ EXPRESSION_FIELDS = {
 
 IDSTRING_RE = re.compile(r"^[A-Za-z0-9.-]+$")
 RESERVED_MARKERS = {"NONE", "NOASSERTION"}
+
+
+# Where a finalized run keeps those outputs: the targets of a call that names none.
+RUN_OUTPUTS = (
+    "stages/interpretation-result.json",
+    "stages/aggregation-result.json",
+    "stages/conclusion-machine.json",
+    "conclusion-result.json",
+    "assessment-result.json",
+)
 
 
 def load_registry(dir_path):
@@ -374,13 +387,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="check_spdx_ids.py")
     ap.add_argument("--license-ids", required=True,
                     help="directory with pinned licenses.json/exceptions.json/meta.json")
-    ap.add_argument("targets", nargs="+")
+    ap.add_argument("targets", nargs="*",
+                    help="stage outputs to check; with none, every output of the "
+                         "run at --run-dir that carries SPDX expressions")
     ap.add_argument("--run-dir",
                     help="run directory: names the targets relative to it, by their "
                          "post-finalize names. Pass it whenever the report "
                          "is kept in the run (checks/spdx-id-report.json)")
     ap.add_argument("--out", help="write the JSON report here (default: stdout)")
     args = ap.parse_args(argv)
+    if not args.targets:
+        if not args.run_dir:
+            ap.error("name the stage outputs to check, or pass --run-dir to check "
+                     "every output of that run that carries SPDX expressions")
+        args.targets = [str(Path(args.run_dir) / rel) for rel in RUN_OUTPUTS]
 
     try:
         licenses, exceptions, meta = load_registry(args.license_ids)

@@ -75,8 +75,10 @@ working tree yet.
 The versions change only with a new release of the plugin, never during a run.
 A release pins the newest stable release of each input (no release candidates)
 as it stood when the release was tested, together with the SPDX License List
-in `skills/utadoli/references/reference-data-pin.txt`. The versions a result
-came from are part of what a release promises.
+in `skills/utadoli/references/reference-data-pin.txt`. Where a Python package
+is held below its newest release, `requirements-*.in` says why and when the
+hold is to be lifted. The versions a result came from are part of what a
+release promises.
 
 ### When something the build fetches is gone
 
@@ -146,16 +148,17 @@ orchestrator runs `manifest.py`, the `fetch_*` helpers, the stage transforms, an
 the scanner against the pinned toolchain. `preflight.py` is the
 exception: it runs on the host and drives the container itself.
 
-Each set script goes into the container through `entry.py`, which ends an
-exception the script did not catch with exit 70 and passes every other exit
-through. So the exit code tells three things apart:
+Each set script goes into the container through `entry.py`, which gives an
+exception the script did not catch an ending of its own and passes every other
+exit through. So the exit code tells these apart:
 
 | Exit | What it means | Who acts |
 |---|---|---|
 | the script's own | what the script says it means, for example 1 = a check's findings | the caller reads it as the script documents it |
 | 2 from `run.sh` | the call is wrong (an unknown option, no command, a command that is not the set's own) | the caller corrects the call |
+| 2 from `entry.py` | a set script fell over (an exception it did not catch) before it changed anything in the working tree, for the first or second time in a row in this way. It was most likely handed a file that is not there yet, is empty or is cut short; the message names the file when it can be told | the caller runs the step that makes the file, or corrects the path, and makes the call again |
 | 69 | `run.sh` refused for a reason of the machine: where you stand, the pin, the record of the checked image, or the image itself | the run stops; the cause is the environment |
-| 70 | a set script fell over (an exception it did not catch), or the names check of `--build` could not run | the run stops; the cause is the tool |
+| 70 | a set script fell over in any other case. It had already written something or started another program, or a file the run keeps is gone or changed, or a part of the tool is missing. It is also the ending where there is no `.work/`, and when a script fell over the same way for the third time in a row. Another cause is that the names check of `--build` could not run | the run stops; the cause is the tool |
 
 69 and 70 are BSD `sysexits.h`'s `EX_UNAVAILABLE` and `EX_SOFTWARE`. Call
 `run.sh` on its own, not joined to another command with `;`, `&&` or a pipe:

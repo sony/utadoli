@@ -46,8 +46,16 @@ when it is given the declaration to read earlier answers from.
 _ITEM_KEYS = {"value", "reason"}
 
 
+#: Values an earlier version's stage 1 screen wrote and this one does not take.
+#: They answered a different question, so no value of this version stands for
+#: them: the declaration is refused and the screen is asked again.
+_ASKED_AGAIN = {
+    ("distribution", "internal"): "where-copies-go",
+}
+
+
 class UsageError(ValueError):
-    """A usage item is written in neither of the two forms."""
+    """A usage item is in neither form, or holds a value to be asked again."""
 
 
 def _is_item_mapping(raw):
@@ -68,7 +76,7 @@ def value_of(usage, item):
     """
     raw = (usage or {}).get(item)
     if not _is_item_mapping(raw):
-        return raw
+        return _taken(item, raw)
     unknown = set(raw) - _ITEM_KEYS
     if unknown:
         raise UsageError(
@@ -78,7 +86,18 @@ def value_of(usage, item):
         raise UsageError(
             f"usage item {item!r} is written as a mapping but carries no "
             f"'value', so the declaration says nothing about it")
-    return raw["value"]
+    return _taken(item, raw["value"])
+
+
+def _taken(item, value):
+    """The value, unless it is one whose screen has to be asked again."""
+    screen = _ASKED_AGAIN.get((item, value)) if isinstance(value, str) else None
+    if screen:
+        raise UsageError(
+            f"usage item {item!r} holds {value!r}, which this version does not "
+            f"take -- go back to stage 1 scope, put the choice screen "
+            f"{screen!r} up again, and write what its answer gives")
+    return value
 
 
 def is_unknown(value):
@@ -159,6 +178,24 @@ def screen_of(choices, key):
         if screen.get("key") == key:
             return screen
     raise AnswerError(f"there is no choice screen {key!r}")
+
+
+def choice_lines(screen):
+    """The question and the numbered choices, as they go on screen.
+
+    A screen may carry an ``explanation``, a paragraph printed between the
+    question and the choices. render_scope.py prints these lines and the hooks
+    look for them (gate_screen.py, check_screen_vs_scope.py), so they are put
+    together here once.
+    """
+    out = [screen["question"], ""]
+    if screen.get("explanation"):
+        out += [*screen["explanation"], ""]
+    for number, choice in enumerate(screen["choices"], start=1):
+        head = f"  {number}. "
+        out.append(head + choice["lines"][0])
+        out += [" " * len(head) + line for line in choice["lines"][1:]]
+    return out
 
 
 def number_of(screen, key):

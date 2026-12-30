@@ -234,9 +234,9 @@ def snapshot(root):
     """{path relative to root: content key} for every file and symlink under root.
 
     The key is a regular file's sha256, or ``link:<target>`` for a symlink.
-    Symlinks are observed because a distribution unit can be one: zlib's soname alias
-    ``libz.so.1`` is a symlink that scope lists among the unit's files, so a build
-    that creates or retargets one has changed what is provided. (The materials' tree hash
+    Symlinks are observed because what is provided can hold them: zlib's soname
+    alias ``libz.so.1`` is a symlink to the unit's real file, so a build that
+    creates or retargets one has changed what is provided. (The materials' tree hash
     excludes symlinks -- that is a different question, about reproducing a tree.)
     """
     result = {}
@@ -488,19 +488,59 @@ def esstra_headers(metadata):
     return block
 
 
-def shipping_unit_by_basename(scope):
+def shipping_unit_by_basename(scope, installs=()):
     """{basename of an installed file: unit name} for the distribution units.
 
     A unit is provided as a binary when its distribution-form is binary or source-and-binary
     (stage 4 SKILL.md); a source-only unit has no binary to preserve.
+
+    ``installs`` adds the links that lead to a unit's file: a build can make
+    ``libfoo.so`` and install it as ``libfoo.so.1.2`` with a link of the old name,
+    and then the link is what says which unit the build's file went into. A name
+    the declaration gives, or that a real staged file has, is not taken from a link.
     """
     mapping = {}
+    unit_of = {}
     for unit in scope.get("distribution-units") or []:
         if unit.get("distribution-form") not in ("binary", "source-and-binary"):
             continue
         for path in unit.get("files") or []:
-            mapping[Path(path).name] = unit.get("name", "")
+            mapping[Path(path).name] = unit_of[path] = unit.get("name", "")
+    links = {link["path"]: link["target"]
+             for entry in installs for link in entry.get("links", ())}
+    real = {Path(path).name for entry in installs
+            for path in entry["installed_files"] if path not in links}
+    for path in sorted(links):
+        seen, end = set(), path
+        while end not in unit_of and end in links and end not in seen:
+            seen.add(end)
+            end = links[end]
+        if end in unit_of and Path(path).name not in real:
+            mapping.setdefault(Path(path).name, unit_of[end])
     return mapping
+
+
+def link_target(install_root, relative):
+    """The path a staged symlink points at, relative to the install root, or None.
+
+    Read the way it resolves once installed: an absolute target starts at the
+    install root, a relative one at the link's own directory. None when it
+    leaves the root or passes through another symlink on the way: where it then
+    lands cannot be read off the names.
+    """
+    target = PurePosixPath(os.readlink(install_root / relative))
+    parts = [] if target.is_absolute() else list(PurePosixPath(relative).parent.parts)
+    steps = [step for step in target.parts if step != "/"]
+    for index, step in enumerate(steps):
+        if step == "..":
+            if not parts:
+                return None
+            parts.pop()
+            continue
+        parts.append(step)
+        if index < len(steps) - 1 and install_root.joinpath(*parts).is_symlink():
+            return None
+    return "/".join(parts)
 
 
 def installations(install_root, scope):
@@ -509,6 +549,10 @@ def installations(install_root, scope):
     The label is the distribution unit a staged file belongs to when scope names one,
     and the file's own basename otherwise -- a staged file that no unit claims is
     still a distribution-unit *candidate*, which is what scope confirms against.
+
+    ``links`` says which of the entry's files are symlinks to another staged
+    file, and to which one. A symlink that points anywhere else has no line
+    there, so whoever reads the record sees it as a file of its own.
     """
     if not install_root.is_dir():
         return []
@@ -519,8 +563,17 @@ def installations(install_root, scope):
         for name in sorted(filenames):
             relative = (Path(dirpath) / name).relative_to(install_root).as_posix()
             grouped.setdefault(by_basename.get(name) or name, []).append(relative)
-    return [{"name": label, "installed_files": sorted(paths)}
-            for label, paths in sorted(grouped.items())]
+    staged = {path for paths in grouped.values() for path in paths}
+    entries = []
+    for label, paths in sorted(grouped.items()):
+        entry = {"name": label, "installed_files": sorted(paths)}
+        links = [{"path": path, "target": link_target(install_root, path)}
+                 for path in sorted(paths) if (install_root / path).is_symlink()]
+        links = [link for link in links if link["target"] in staged]
+        if links:
+            entry["links"] = links
+        entries.append(entry)
+    return entries
 
 
 def installed_hashes(install_root, work_area):
@@ -1085,7 +1138,7 @@ def observe(args, run_dir, out_root, scope):
                  "build.steps (e.g. `make install DESTDIR=$INSTALL_ROOT`)")
         candidates = candidate_basenames(installs)
         known = material_hashes(run_dir)
-        shipping = shipping_unit_by_basename(scope)
+        shipping = shipping_unit_by_basename(scope, installs)
         for relative in sorted(after):
             if relative == INSTALL_DIR or relative.startswith(INSTALL_DIR + "/"):
                 continue  # the staged copy; the built artifact itself is the subject

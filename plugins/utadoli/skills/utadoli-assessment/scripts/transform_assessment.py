@@ -33,10 +33,7 @@ fetch_osloc_obligations.py. A pin without one fails closed.
 
 Conditions (IF) are evaluated only from declared inputs: Software modification <- usage.modified; Service offerings
 <- usage.network-service with distribution external; Network service
-<- usage.network-service alone, whatever the distribution, because section 13
-of AGPL-3.0 (https://www.gnu.org/licenses/agpl-3.0.html) sets the duty to offer
-the source to network users above the license's other provisions, so it does
-not depend on conveying a copy; User product <- usage.user-product,
+<- usage.network-service alone, whatever the distribution; User product <- usage.user-product,
 three-valued because that field is optional; File "NOTICE" presence <- a
 file anywhere under --materials-dir named NOTICE, with or without an
 extension and in any case (notice_files below says why the whole tree and
@@ -51,7 +48,10 @@ with nothing to say why. **A declared no is recorded too**
 answered it, how many obligations sat under it and which actions they carried.
 Without it the no would be the one outcome with no trace anywhere, and a screen
 showing nothing would read as a property of the license rather than as the
-result of one declared value. The field is written only when there is one. An EXCEPT IF (exemption, e.g. GPLv3's
+result of one declared value. The field is written only when there is one.
+**So are the use cases a declaration of no distribution keeps from firing**
+(selection.use_cases_not_fired, written whenever usage.distribution is none):
+the screen and REPORT.md say how many obligations that answer left out. An EXCEPT IF (exemption, e.g. GPLv3's
 "Installation Is NOT Feasible") keeps its children alive unless the exemption
 provably holds: exemption true -> children skipped + notice
 (exemption-applied); false -> children fire; unevaluable -> children fire on
@@ -397,7 +397,7 @@ def evaluate_condition(cond_name, usage, materials_dir, unknown_reads=True):
     if cond_name.startswith("Service offerings"):
         network = scope_usage.value_of(usage, "network-service")
         distribution = scope_usage.value_of(usage, "distribution")
-        if network is False or distribution in ("internal", "none"):
+        if network is False or distribution == "none":
             return False
         if scope_usage.is_unknown(network) or scope_usage.is_unknown(distribution):
             return unknown_reads
@@ -467,7 +467,7 @@ def read_ranking(path):
     return doc
 
 
-def fired_use_cases(ranking, lic, form):
+def fired_use_cases(ranking, lic, form, column="fires_when"):
     """The USE CASE keys this run fires for one license.
 
     Read from the table, not from the obligation data here. The database writes
@@ -479,17 +479,19 @@ def fired_use_cases(ranking, lic, form):
     had happened. The keys are read in one place, which records how it read
     them; there is no second reading here to drift from it.
 
-    The line the reading follows is this tool's default: everything but the
-    network case waits for a copy to change hands (the line GPLv3 section 0
-    draws, applied to every license), and the network case does not (section
-    13 of AGPL-3.0 sets the offer to network users above the license's other
-    provisions; https://www.gnu.org/licenses/agpl-3.0.html).
+    Everything but the network case waits for the declaration to say that
+    copies are distributed. The network case is read from ``network-service``
+    alone.
+
+    ``column`` is ``fires_when``, or ``fires_if_distributed``: the keys that
+    would fire if the declaration said copies are distributed, which the table
+    holds for a run that declares they are not.
     """
     entry = (ranking.get("licenses") or {}).get(lic) or {}
-    fires = (entry.get("use_cases") or {}).get("fires_when") or {}
+    fires = (entry.get("use_cases") or {}).get(column) or {}
     if form not in fires:
         sys.exit("transform_assessment: the run's license ranking table has no "
-                 f"fired use cases for {lic!r} in delivery form {form!r} -- "
+                 f"{column} use cases for {lic!r} in delivery form {form!r} -- "
                  "rebuild reference/license-ranking.json with "
                  "build_license_ranking.py; fail closed")
     return fires[form]
@@ -945,6 +947,36 @@ def evaluate_compatibility(licenses, matrix):
     return {"verdict": verdict, "pairs": pairs}, info
 
 
+def left_out_by_no_distribution(body, lic, fired_keys, distributed_keys, usage,
+                                materials_dir):
+    """What ``distribution: none`` keeps off one license's list, per USE CASE.
+
+    Walked into throwaway lists with the walk that lists obligations, the way a
+    condition answered no is counted (collect_obligations). The declaration is
+    read with distribution as external and everything else as declared: a
+    condition under these use cases can read distribution too (Service
+    offerings), and would otherwise answer no here and be left out of the count.
+    """
+    distributed = {**usage, "distribution": "external"}
+    rows = []
+    for uc_key in distributed_keys:
+        if uc_key in fired_keys:
+            continue
+        uc_name = name_of(uc_key)
+        listed = []
+        collect_obligations(
+            body["USE CASE"][uc_key], lic, uc_name, None, f"osloc:{lic}#{uc_name}",
+            distributed, materials_dir, listed, [], [], [])
+        rows.append({
+            "license": lic,
+            "use_case": uc_name,
+            "declared_from": "usage.distribution",
+            "obligations": len(listed),
+            "actions": sorted({ob["action"] for ob in listed}),
+        })
+    return rows
+
+
 def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
                 ranking):
     usage = scope.get("usage") or {}
@@ -961,29 +993,13 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
     not_fired = []
     not_judged = []
 
-    # By this tool's default neither of these hands a copy to anyone, so the
-    # obligations that conveying triggers do not fire. They are still different
-    # facts about the run -- a copy moving inside the organization is not the
-    # same as no copy moving -- so they are named apart rather than folded
-    # together. Suppression lives in the ranking table's firing, which keeps the
-    # network case outside the gate; skipping the whole checklist here would
-    # take the network case down with it.
-    NOT_CONVEYING = {
-        "internal": ("internal-distribution",
-                     "distribution: internal (distribution closed inside the "
-                     "organization). This tool's default counts that as no copy "
-                     "conveyed, so the obligations that conveying triggers are "
-                     "not fired."),
-        "none": ("no-distribution",
-                 "distribution: none (no copy goes to anyone), so the obligations "
-                 "that conveying triggers are not fired. By this tool's default a "
-                 "network offering is judged on its own (section 13 of AGPL-3.0 "
-                 "sets the offer to network users above the license's other "
-                 "provisions: https://www.gnu.org/licenses/agpl-3.0.html)."),
-    }
-    carried = NOT_CONVEYING.get(scope_usage.value_of(usage, "distribution"))
-    if carried:
-        notices.append({"kind": carried[0], "note": carried[1]})
+    # The person answered that no copies are distributed. What that answer keeps
+    # off the list is counted below, the use cases with the same walk that lists
+    # them. Suppression lives in the ranking table's firing, which reads the
+    # network case on its own; skipping the whole checklist here would take the
+    # network case down with it.
+    not_distributed = scope_usage.value_of(usage, "distribution") == "none"
+    use_cases_not_fired = []
 
     for lic in licenses:
         if lic == "NOASSERTION":
@@ -995,10 +1011,16 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
                 f"missing-from-obligation-db: concluded license {lic} is not in the obligation DB")
             continue
         body = json.loads(db_file.read_text(encoding="utf-8")).get(lic, {})
-        # No skip for a run that conveys nothing: the firing in the ranking
-        # table already drops every conveying-triggered case, and skipping here
-        # would take the network case down with them.
-        for uc_key in fired_use_cases(ranking, lic, form):
+        # No skip for a run that distributes no copies: the firing in the ranking
+        # table already drops every case that comes with distribution, and
+        # skipping here would take the network case down with them.
+        fired_keys = fired_use_cases(ranking, lic, form)
+        if not_distributed:
+            use_cases_not_fired.extend(left_out_by_no_distribution(
+                body, lic, fired_keys,
+                fired_use_cases(ranking, lic, form, "fires_if_distributed"),
+                usage, materials_dir))
+        for uc_key in fired_keys:
             uc_name = name_of(uc_key)
             if uc_name not in fired_names:
                 fired_names.append(uc_name)
@@ -1014,6 +1036,14 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
                     continue  # not judged, so not a condition that fired
                 if cond and cond not in condition_names:
                     condition_names.append(cond)
+
+    if not_distributed:
+        left_out = sum(row["obligations"] for row in use_cases_not_fired)
+        notices.insert(0, {
+            "kind": "no-distribution",
+            "note": "This run's declaration says that no copies are distributed, "
+                    "so the obligations that come with distribution are not "
+                    f"listed: {left_out}"})
 
     if len(split_top(concluded, "OR")) > 1:
         reasons.insert(
@@ -1079,8 +1109,8 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
     if reasons:
         status = "blocked"
     else:
-        for key, value in usage.items():
-            if isinstance(value, str) and value.startswith("unknown-"):
+        for key, value in scope_usage.values(usage).items():
+            if scope_usage.is_unknown(value):
                 reasons.append(f"usage-unknown: {key}={value}")
         # An open choice (EITHER / OR) does not hold the gate: which way the
         # provider takes is how the software is provided, which no file in the
@@ -1100,6 +1130,10 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
             # empty answer the screen is the place to say.
             **({"conditions_not_fired": not_fired} if not_fired else {}),
             **({"conditions_not_judged": not_judged} if not_judged else {}),
+            # Written even when empty, so a reader can tell "none was left out"
+            # from "nobody counted".
+            **({"use_cases_not_fired": use_cases_not_fired}
+               if not_distributed else {}),
             "from": {
                 "distribution-form": form,
                 "coupling": scope_usage.value_of(usage, "coupling"),
@@ -1114,6 +1148,11 @@ def assess_unit(cunit, scope, db_dir, db_path_label, materials_dir, matrix,
         "obligations_resolved": obligations,
         "actions": aggregate_actions(obligations),
     }
+    # The one optional item: written only when it was declared, so that an item
+    # nobody has decided is not read as a declared no.
+    user_product = scope_usage.value_of(usage, "user-product")
+    if user_product is not None:
+        out["selection"]["from"]["user-product"] = user_product
     if choices:
         out["choices"] = choices
     if notices:
@@ -1162,6 +1201,10 @@ def main():
     conclusion_bytes = Path(args.conclusion).read_bytes()
     conclusion = json.loads(conclusion_bytes.decode("utf-8"))
     scope = read_scope(args.scope)
+    try:
+        scope_usage.values(scope.get("usage"))
+    except scope_usage.UsageError as error:
+        sys.exit(f"transform_assessment: {args.scope}: {error} -- fail closed")
     db_dir = Path(args.obligation_db)
     pin = json.loads((db_dir / "pin.json").read_text(encoding="utf-8"))
 

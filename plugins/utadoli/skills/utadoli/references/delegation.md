@@ -88,7 +88,7 @@ where the block here and the schema differ, the schema is what is enforced.
   "stage": "scan",
   "outcome": "success",          // success | failure  (failure => fail closed)
   "completeness": "complete",    // complete | partial
-  "markers": [],                 // when partial: what is missing (e.g. scan_status)
+  "markers": [],                 // when partial: what is missing (e.g. scan_status); when complete: empty
   "inputs_hash": "sha256:..",    // this stage's freshness key (folds `inputs`)
   "inputs": {                    // the freshness components; from combine_inputs_hash.py --stage scan
     "materials/upstream": { "kind": "tree",         "value": "sha256:.." },
@@ -282,8 +282,16 @@ The subagent's final message **is** the result-meta (raw JSON), not prose.
 ## Failure and degradation
 
 - Hard failure or unverifiable evidence -> `outcome: failure` -> the orchestrator
-  fails the dependents closed and records the reason in the ledger.
+  fails the dependents closed and records the reason in the ledger. At the five
+  stages whose gate asks a person, a result that failed before the gate was held
+  gets no ledger entry: every decision an entry could carry there names something
+  a person did. Tell the person the reason and run the stage again.
 - A sound-but-incomplete result -> `outcome: success`, `completeness: partial`,
   with `markers` naming what is missing (e.g. a `scan_status` other than
   `scanned`, or an `untraced` distribution unit). Partial results are excluded
-  from any "complete coverage" claim downstream.
+  from any "complete coverage" claim downstream. An exception carried to the next
+  gate is not a missing part: with exceptions and nothing missing, the result is
+  `complete` and `markers` is empty. `finalize_and_record.py` refuses a pair that
+  does not go together, and a scan, a trace or a dispatcher that says otherwise
+  than its own record. A unit the trace's record has no line for is named
+  `untraced:<the unit>`.

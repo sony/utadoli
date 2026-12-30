@@ -95,9 +95,9 @@
       ]
     },
     "distributionValue": {
-      "description": "Where it is distributed. external = goes outside the organization (default) / internal = only inside the organization / none = no copy is given to anyone (such as a run that only operates on a server). For internal and none, this tool fires none of the obligations that conveying a copy triggers (a default of this tool, not a reading of any license). The Network service use case of the OSADL Open Source License Obligations Checklists (OSLOC) is selected from network-service alone, whatever the value here (see network-service). If unknown, a string starting with unknown-.",
+      "description": "Whether copies are distributed. external = copies are distributed (default) / none = no copies are distributed. With none, the obligations that come with distribution are not listed. The Network service use case of the OSADL Open Source License Obligations Checklists (OSLOC) is selected from network-service alone, whatever the value here (see network-service). If unknown, a string starting with unknown-.",
       "anyOf": [
-        { "enum": ["external", "internal", "none"] },
+        { "enum": ["external", "none"] },
         { "type": "string", "pattern": "^unknown-.+$" }
       ]
     },

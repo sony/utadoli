@@ -12,8 +12,8 @@ description: >-
 model: opus
 effort: high
 compatibility: >-
-  Needs no network and no shell execution, and writes only its own staged
-  output. Reads manifests inside the already-fetched materials/ tree.
+  Needs no network, runs only the set's own scripts, and writes only its own
+  staged output. Looks at the file names in the already-fetched materials/ tree.
 metadata:
   role: dispatcher
   gate: auto-advance
@@ -45,9 +45,10 @@ and stops; the orchestrator finalizes, records the ledger, and runs the gate
 2. **Re-hash each input** and compare to the given content_hash. **Mismatch =
    fail closed**: return `outcome: failure` and stop.
 3. Validate inputs against their schema where one exists.
-4. Do the work (below).
-5. Write `dispatcher-result.json` under `<run-dir>/.staging/stages/` (it lands at
-   `stages/`) — never overwrite a final file.
+4. Do the work: run `scripts/transform_dispatcher.py` (§ In this version, below).
+5. It writes `dispatcher-result.json` under `<run-dir>/.staging/stages/` (it lands
+   at `stages/`) — never overwrite a final file, and never write or edit this one
+   by hand.
 6. Return the **result-meta** JSON with `stage: dispatcher`. Do not rename, edit
    the manifest, or run the gate.
 
@@ -62,8 +63,8 @@ gate.
   scope onto actual files (granularity resolution) is interpretation's job, not
   the dispatcher's.
 - **Read-only towards the materials and the outside world**: no network, no
-  shell, and no writes to any other artifact. The one file it writes
-  is its own staged output (above). No normalization, no meaning, no conclusion —
+  command but the set's own scripts, and no writes to any other artifact. The one
+  file it writes is its own staged output (above). No normalization, no meaning, no conclusion —
   those belong to interpretation and later. It records what it read; it does not
   resolve conflicts.
 
@@ -130,16 +131,40 @@ component that disagrees with it.
 | `materials/upstream` | tree | yes | the partition's tree hash |
 | `skill` | tool-version | yes | computed by the combiner, never passed: the content hash of this skill's directory and of the orchestrator's shared scripts it reaches, so a fixed version of the tool re-runs this stage |
 
-The dispatcher only reads package manifests inside the fetched materials; it uses
-no external tool and no configuration input, so the upstream tree is the whole of
-its freshness key.
+The dispatcher only looks at the fetched materials; it uses no external tool and
+no configuration input, so the upstream tree and this skill are the whole of its
+freshness key.
 
 ## In this version (stub)
 
-Implemented honestly as the **no-manifest** path: when the materials contain no
-recognized package manifest -- as for a plain upstream tarball such as zlib --
-write `extraction.status: no-manifest` with an empty `statements` list and both
-`manifest` and `ecosystem` as `null`. This is the correct result, not an error:
+No manifest format is read. What is settled is whether a manifest is there, and
+`scripts/transform_dispatcher.py` settles it from the file names:
+
+```
+python3 scripts/transform_dispatcher.py --materials materials/upstream \
+  --out .staging/stages/dispatcher-result.json
+```
+
+| In the tree | `extraction.status` | `completeness` |
+|---|---|---|
+| a file with a manifest name the script lists | `unsupported-ecosystem` | `partial` |
+| none of those | `no-manifest`, with `manifest` and `ecosystem` as `null` | `complete` |
+
+`statements` is empty in both. Copy the `completeness` and `markers` the
+script prints into the result-meta as they are: `finalize_and_record.py` holds
+them against the record and refuses a pair that does not go with it.
+
+**A file the script does not list is not a manifest here, whatever its name
+suggests.** Do not change the record or the two values for one, and do not open
+it to find out: zlib carries a `qnx/package.qpg`, and its record is
+`no-manifest`. The list is made from the formats the scanner knows, and is not
+every format there is. A name says no more than that a manifest is there: a
+`pyproject.toml` that declares no license, and a `go.mod`, whose format has no
+field for one, are recorded as `unsupported-ecosystem` too. The other three
+values are for an adapter that reads a manifest.
+
+`no-manifest` is the correct result for a plain upstream tarball such as zlib,
+not an error:
 the license-file and file-tag paths (scan) still cover `LICENSE` files and file
 headers, so "no declared manifest" does not mean "no license". No per-ecosystem
 adapter (DEP-5 included) is implemented in this version; `metadata.status: stub`

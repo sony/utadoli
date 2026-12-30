@@ -147,9 +147,10 @@ the NOTICE obligations under it reach the gate. For each distribution `unit` in
   - `modified: true` -> the `IF Software modification` branch; `network-service: true`
     -> the `Network service` USE CASE whatever the distribution, and with
     `distribution: external` also the `IF Service offerings` branch.
-  - `distribution: internal` or `none` -> by this tool's default no copy is conveyed
-    (a default, not a reading of any license): emit a `notice`, and the obligations
-    that conveying triggers do not fire (the network case is judged on its own).
+  - `distribution: none` -> the person answered that no copies are distributed: the
+    USE CASEs that come with distribution do not fire (the network case is judged
+    on its own). Record them with the number of obligations under each in
+    `selection.use_cases_not_fired`, and emit a `notice` that gives the number.
 - **Re-derive obligations**: read each license's checklist in the Open Source
   License Obligations Checklists (OSLOC) from the DB and
   collect the `YOU MUST` / `YOU MUST NOT` atoms under the fired `USE CASE` keys and the
@@ -289,8 +290,8 @@ field names / stage numbers on screen.
      declared coupling and the distribution units' form sit together, and that no distribution unit
      went untraced (against `stages/trace-result.json`). **The block already carries the
      counts** the report holds, so the screen says how much was looked at.
-   - **Five were not compared, and the block says so on their own rows.** Who receives a copy, what it is combined with, whether the function is offered over a network, whether it is provided inside a consumer device, and which form the provided software links against. Every one of them is a fact about the **product**, which no file in the run records; say that once, in your own words, below the block. Coupling is the one row that reads *partly checked* -- the form was checked, the provided software's actual linking was not (when the build makes both a shared and a static library, which one the provided software uses is not in the run).
-   - **An undeclared optional value is not a false one.** `user-product` may be left out, and stage 8 assessment treats absent as "nobody has decided yet" -- it fires no obligation and leaves a notice -- while `false` is a decision. Say which of the two this run has, right under the table, so *not declared* is not read as *not built in*.
+   - **Five were not compared, and the block says so on their own rows.** Whether copies are distributed, what it is combined with, whether the function is offered over a network, whether it is provided inside a consumer device, and which form the provided software links against. Every one of them is a fact about the **product**, which no file in the run records; say that once, in your own words, below the block. Coupling is the one row that reads *partly checked* -- the form was checked, the provided software's actual linking was not. When the build makes both a shared and a static library, the run does not hold which one the provided software uses.
+   - **An undeclared optional value is not a false one.** `user-product` may be left out, and stage 8 assessment treats absent as "nobody has decided yet" -- it lists the obligations under that condition as conditional and leaves a notice -- while `false` is a decision. Say which of the two this run has, right under the table, so *not declared* is not read as *not built in*.
    - **Close with the choice, not with a promise.** These five are still cheap to correct
      here: a wrong one is fixed by re-running forward from scope, and the obligation set
      is chosen again. Say that, say they will be shown once more before the signature,
@@ -369,9 +370,9 @@ field names / stage numbers on screen.
      back to stage 7 conclusion when a concluded license is wrong, or accept it
      -- as intended, or settled by someone the person names, whose issue or
      document URL goes in `references`.
-   - `usage-unknown` (`assessment-item-usage-unknown`): send it back to stage 1 scope to declare the value, or
-     accept it (an obligation that only that value would select stays
-     unfired).
+   - `usage-unknown` (`assessment-item-usage-unknown`): accept it (the obligations stay as
+     listed: the unknown value was already read as the answer under which more
+     obligations apply), or send it back to stage 1 scope to declare the value.
 
    Then
    the [For information] screen of what the obligation data says in its own

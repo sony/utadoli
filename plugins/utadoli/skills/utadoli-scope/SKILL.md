@@ -103,10 +103,10 @@ asked to approve. Fields (schema: `schemas/v1/distribution-scope.json`):
 - `usage` (defaults; `unknown-*` is a legal value, distinct from NOASSERTION)
   has six items. `modified`: was upstream source changed (build flags do not count).
   `coupling`: `mere-aggregation`|`process-call`|`dynamic-link`|`static-link`|
-  `source-integration`. `distribution`: `external`|`internal`|`none`. `none` is
-  "no copy goes to anyone", which is what a run that only operates a server on
-  its own hosts declares. It still fires the network use case if
-  `network-service` is true.
+  `source-integration`. `distribution`: `external` (copies are distributed) |
+  `none` (no copies are distributed). Whether they are is the person's answer,
+  never yours: do not say for them that a hand-over is or is not distribution.
+  With `none` the network use case still fires if `network-service` is true.
   `partner`: `proprietary`|`other-oss`|`standalone`. `network-service`: true or false.
   `user-product`: is it provided built into a device that individuals or
   households buy and use? It selects the obligation data's case for such
@@ -173,7 +173,8 @@ per thing. When the person asks for one, run `scope_refusals.py --asked <kind>
 `scope_refusals.py --scope <distribution-scope.yaml>` alongside `validate.py`;
 exit 1 means it holds one, so do not confirm it. Either way, say every paragraph
 printed in the person's language, in the order printed, adding none and
-dropping none, and keep the value as printed. Exit 2 prints nothing: then say
+dropping none, and keep the value as printed. Exit 2 prints nothing on standard output. When the last line of
+its error output starts with `entry.py:`, do what that line says; otherwise say
 that the value cannot be declared in this version, and write the empty refusal
 to the run's notes file.
 
@@ -272,7 +273,7 @@ wrong.
      stage 8 assessment. A wrong value produces a clean-looking run with the wrong
      obligation set -- which is why scope is a manual-approval gate. They are
      asked on the choice screens `references/usage-choices.json` holds, each
-     screen one decision: where copies go, how it is used in what is provided, and
+     screen one decision: whether copies are distributed, how it is used in what is provided, and
      whether the source was changed. `usage-answers` says what was chosen, and
      each value's `reason` names the choice and the screen it came from.
    - **Part of what is declared here is compared later; five values never are.**
@@ -290,7 +291,7 @@ wrong.
      edited by hand, so that every write is one the gate told. In Claude Code
      with the plugin installed, the exit hook holds a turn that wrote the file
      and told nothing. What nothing compares is the five values that
-     state facts about **what is provided**. They say who receives a copy, what it is
+     state facts about **what is provided**. They say whether copies are distributed, what it is
      combined with, and whether the function is offered over a network. They also say whether it is
      provided inside a device that individuals or households buy, and which form
      the provider's own software links against. No file in the

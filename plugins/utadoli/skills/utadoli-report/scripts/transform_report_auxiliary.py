@@ -99,6 +99,7 @@ from pathlib import Path
 # reader the start-up environment check uses, so the documents name the release
 # the run's records were written with and do not go stale when the pin moves.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utadoli" / "scripts"))
+from check_reports import MissingReport, read_report  # noqa: E402  (a check's report, read one way)
 import preflight  # noqa: E402
 
 NO_VALUE = ("NOASSERTION", "NONE")
@@ -508,6 +509,27 @@ def ids_text(ids):
     return join_and([f"`{lid}`" for lid in ids])
 
 
+def left_out_by_no_distribution(assessment_units):
+    """How many obligations the declaration ``distribution: none`` left out.
+
+    The assessment stage counted them (``selection.use_cases_not_fired``). None
+    where copies are distributed. A unit that declares ``none`` with no count is
+    refused: the report would otherwise say nothing was asked.
+    """
+    counted = None
+    for unit in assessment_units:
+        selection = unit.get("selection") or {}
+        if (selection.get("from") or {}).get("distribution") != "none":
+            continue
+        rows = selection.get("use_cases_not_fired")
+        if rows is None:
+            fail(f"unit {unit.get('unit')!r} declares that no copies are "
+                 "distributed, and the assessment holds no count of the "
+                 "obligations that left out -- run stage 8 assessment again")
+        counted = (counted or 0) + sum(row["obligations"] for row in rows)
+    return counted
+
+
 def declared_change(assessment):
     """How stage 1 declared the upstream source of what is provided.
 
@@ -779,6 +801,13 @@ def build_report(conclusion, assessment, source_doc, package_name,
     out("## Obligations")
     out("")
     assessment_units = assessment.get("units", [])
+    left_out = left_out_by_no_distribution(assessment_units)
+    if left_out is not None:
+        # Before the list, so a short or empty one is not read as what the
+        # license asks for.
+        out("- This run's declaration says that no copies are distributed, so")
+        out("  the obligations that come with distribution are not listed: "
+            f"{left_out}")
     any_obligation = False
     for assessment_unit in assessment_units:
         # A line under an EITHER / OR is listed too, said to be one of the ways:
@@ -819,9 +848,9 @@ def build_report(conclusion, assessment, source_doc, package_name,
                     continue
                 said.add(line)
             out(line + ".")
-    if not any_obligation:
-        out("- The evaluated license obligations place no requirement on this")
-        out("  form of delivery.")
+    if left_out is None and not any_obligation:
+        out("- By this run's declaration, no obligation in the obligation data")
+        out("  applies to this form of delivery.")
     out("")
     out("By this tool's default, attribution (the copyright notices and the")
     out("full license texts) is bundled whether or not an obligation asks for it.")
@@ -917,8 +946,11 @@ def guide_name(path):
 def not_yet_deliverable_files(report_path):
     """The files the stage-end checks withheld, named from the guide's own
     directory, from check_run_consistency.py's report at report's end."""
-    doc = json.loads(Path(report_path).read_text(encoding="utf-8"))
-    entry = next((e for e in doc.get("invariants") or [] if e.get("id") == "S"), None)
+    try:
+        doc = read_report(report_path, "check_run_consistency.py", "invariants")
+    except MissingReport as error:
+        fail(f"--not-yet-deliverable {error}")
+    entry = next((e for e in doc["invariants"] if e.get("id") == "S"), None)
     if entry is None:
         fail(f"--not-yet-deliverable {report_path} has no stage-end checks (S); pass "
              "the report of check_run_consistency.py --stage report")
@@ -1136,7 +1168,10 @@ def main():
     # (the same idiom as verification's --self-describing-report).
     sd_reports = {}
     for path in args.self_describing_report:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            doc = read_report(path, "check_self_describing_binary.py", "files")
+        except MissingReport as error:
+            fail(f"--self-describing-report {error}")
         unit = doc.get("unit")
         if not unit:
             fail(f"--self-describing-report {path} names no unit")

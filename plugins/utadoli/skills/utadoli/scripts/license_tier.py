@@ -28,7 +28,8 @@ never of the license alone.
   notices         no source to provide; the license's other terms (which the
                   obligation data lists, and which differ with how a copy goes
                   out) still apply
-  none            no obligation fires at all
+  none            no obligation is listed: none in the obligation data fires,
+                  or the run declares that no copies are distributed
 
   plus two bands that are not a burden at all and rank with the top:
   not-open-source (the scanner classifies it outside open source) and
@@ -51,7 +52,8 @@ is this tool's own addition.
                   equality match); only AGPL-3.0's asks for the source, and
                   only when the run modified it (or does not know). Where the
                   use case fires obligations but no source duty, the burden
-                  is at least `notices`, even in a run that conveys no copy
+                  is at least `notices`, even in a run that distributes
+                  no copies
   own-source      the duty reaches the combined work AND this run actually
                   combines (dynamic/static link, or source integration) AND the
                   partner is proprietary; or a library-scoped duty (LGPL) that
@@ -249,8 +251,15 @@ BURDEN_SAYS = {
     # obligation data's, read for this run's use at the assessment.
     "notices": "no source has to be provided; the license's other terms, as "
                "the obligation data lists them, still apply",
-    "none": "no obligation fires at all",
+    "none": "by this run's declaration, no obligation in the obligation data "
+            "applies",
 }
+# The same rung where the person answered that no copies are distributed. The
+# obligations are left out by that answer, not by the license, so the sentence
+# names the answer; the obligation screen says it in the same words, with how
+# many were left out.
+NOT_DISTRIBUTED_SAYS = ("by your answers, no copies are distributed, so the "
+                        "obligations that come with distribution are not listed")
 # Couplings this tool's default counts as binding the component into the
 # organisation's own work. A mere aggregation (providing side by side) or a call
 # across a process boundary is not counted. The primary source attaches
@@ -479,14 +488,11 @@ def statically_bound(usage):
 def scene_fires(scene, usage, dist_form, couplings=COMBINING_COUPLINGS):
     """Whether one scene fires under this run's declaration.
 
-    The network scene is the one that does not wait for a copy to change hands:
-    AGPL-3.0 section 13 sets its duty ahead of the license's other terms.
-    For every other scene this tool's default takes the line GPLv3 section 0
-    draws in its definitions of "propagate" and "convey": running a copy and
-    changing a private one are not covered, and users who only interact with
-    the program over a network receive no copy. The
-    default is applied to every license, not only to GPLv3. A field the run left
-    undeclared is weighed as firing, never as absent.
+    The network scene is read from the declared ``network-service`` alone. Every
+    other scene is a delivery, and a run whose declaration says no copies are
+    distributed (``distribution: none``) does not fire it. Whether copies are
+    distributed is what the person answered at stage 1. A field the run left undeclared is weighed as
+    firing, never as absent.
     """
     usage = usage or {}
     if scene["combining"]:
@@ -497,7 +503,7 @@ def scene_fires(scene, usage, dist_form, couplings=COMBINING_COUPLINGS):
     trigger = SCENE_TRIGGERS[scene["base"]]
     if trigger == "network":
         return scope_usage.value_of(usage, "network-service") is not False
-    if scope_usage.value_of(usage, "distribution") in ("internal", "none"):
+    if scope_usage.value_of(usage, "distribution") == "none":
         return False
     if trigger == "source":
         return dist_form in ("source", "source-and-binary", None)
@@ -1103,9 +1109,8 @@ def burden_of_license(lic, db_dir, categories, usage, policy=None):
 
     network = judged.get("network")
     if reach == "network":
-        # This tool's default fires the network-service use case whether or not
-        # a copy is conveyed: AGPL-3.0 section 13 puts its duty ahead of the
-        # license's other terms. What sits under the use case is read the way
+        # The network-service use case fires whether or not copies are
+        # distributed (scene_fires). What sits under the use case is read the way
         # stage 8 reads it (network_duties), so section 13's condition on
         # modifying the program is answered from the declared `modified`, an "unknown-" value
         # reading as modified. The reach is "network" only when that reading
@@ -1123,8 +1128,8 @@ def burden_of_license(lic, db_dir, categories, usage, policy=None):
     if network is None:
         return result
     # The network scene fired and asks for no source. Whatever it does ask for
-    # still has to be done whether or not a copy is conveyed, so a run that
-    # conveys nothing does not fall to "nothing to do" while the scene carries
+    # still has to be done whether or not copies are distributed, so a run that
+    # distributes none does not fall to `none` while the scene carries
     # notices (OSL-3.0, AFL-3.0). A source duty the declaration removed is said
     # out loud: a lighter row with no reason reads as the license asking less.
     reasons = list(result["decided_by"])
@@ -1151,16 +1156,12 @@ def _burden_off_network(lic, db_dir, usage, policy, reach, out):
     conditions = conditions_of(body)
 
     if scope_usage.value_of(usage, "distribution") == "none":
-        # This tool's default, taken from the line GPLv3 section 0 draws in its
-        # definitions of "propagate" and "convey": running a copy and changing a
-        # private one are not covered, and users who only interact with the
-        # program over a network receive no copy. The default is applied
-        # to every license: with nothing conveyed, no conveying-triggered use
-        # case fires.
+        # The person answered that no copies are distributed, so no use case
+        # that comes with distribution fires (scene_fires).
         return {**out, "burden": "none",
-                "decided_by": ["this run conveys no copy to anyone, and this "
-                               "tool's default fires no use case without a "
-                               "conveyed copy except a network-service one"]}
+                "decided_by": ["this run's declaration says that no copies are "
+                               "distributed, so the use cases that come with "
+                               "distribution do not fire"]}
     if any(c.startswith("User product") for c in conditions):
         declared = scope_usage.value_of(usage, "user-product")
         if declared is not False:
@@ -1321,7 +1322,11 @@ def classify(expr, db_dir, categories=None, usage=None, policy=None):
     }
 
 
-def says(burden):
+def says(burden, usage):
+    """The sentence for one rung, given this run's usage declaration."""
+    if burden == "none" and scope_usage.value_of(
+            usage or {}, "distribution") == "none":
+        return NOT_DISTRIBUTED_SAYS
     return BURDEN_SAYS[burden]
 
 
@@ -1357,7 +1362,7 @@ def main(argv=None):
         sys.exit(f"license_tier: obligation DB dir not found: {db_dir} -- fail closed")
     result = classify(args.expression, db_dir, load_categories(args.categories),
                       usage, load_policy(args.license_policy))
-    result["says"] = says(result["burden"])
+    result["says"] = says(result["burden"], usage)
     result.pop("mark_weight", None)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0

@@ -211,8 +211,9 @@ def _absolute(value, cwd):
 def check_subject(tool, args, cwd):
     """What a stopping check's call was over, or None when it cannot be said:
     the run, and the stage (``check_run_consistency.py``) or the targets
-    (``check_spdx_ids.py``). Two calls over the same subject check the same
-    thing, so the later one's verdict stands for both."""
+    (``check_spdx_ids.py``; none named = every output of the run). Two calls
+    over the same subject check the same thing, so the later one's verdict
+    stands for both."""
     options, positional = _options(args)
     run = _absolute(options.get("--run-dir"), cwd)
     if run is None:
@@ -221,7 +222,7 @@ def check_subject(tool, args, cwd):
         return (run, options.get("--stage"))
     if tool.endswith("check_spdx_ids.py"):
         targets = [_absolute(t, cwd) for t in positional]
-        if not targets or None in targets:
+        if None in targets:
             return None
         return (run, tuple(sorted(targets)))
     return (run,)

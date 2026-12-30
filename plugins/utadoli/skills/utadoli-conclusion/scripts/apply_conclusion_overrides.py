@@ -57,7 +57,14 @@ file record that could not say who approved any of them, or when. So:
 - the ordering must cover exactly the deterministic view's file cells, with the
   same content hashes -- an ordering built from another pass would put the
   approval on cells nobody was shown.
-Units are not in the ordering and are handled as before. The package cell and
+**Every distribution unit says it too**, since stage 8 assessment reads only the
+units' conclusions. The ordering lists them (``settled.units``) and must list
+exactly the view's units with the same conclusions. A unit the spec decides is
+marked ``mode: individual``. Any other unit the ordering puts in the one
+approval takes it, marked ``mode: batch`` (no ``sampled``: a unit is not a file
+to open). A unit in the one approval may still have its own decision, because
+exit 6 below asks about a unit after that approval; a unit the ordering asks by
+itself must have one. The package cell and
 the files outside the gate's scope are not asked; the ordering lists
 those files under ``not_asked`` and each must be outside in the view too.
 
@@ -301,14 +308,44 @@ def read_asked(ordering, machine, spec):
                 "settled, yet the spec decides it by itself; if the person found a "
                 "sampled file wrong, order the gate again with "
                 "--sample-found-error so that way of settling is asked one at a time")
-    if "batch" in asked.values():
+    units = read_asked_units(ordering, machine, decided_ids)
+    if "batch" in asked.values() or "batch" in units.values():
         batch = (spec.get("batch_approval") or {}).get("human_decision")
         if not isinstance(batch, dict) or batch.get("action") != "approve":
             raise OverlayError(
                 "the gate approves cells once, but the spec carries no "
                 "batch_approval.human_decision with action approve")
-    return {cid: (mode, cid in sampled if mode == "batch" else None)
-            for cid, mode in asked.items() if mode != "not-asked"}
+    how = {cid: (mode, cid in sampled if mode == "batch" else None)
+           for cid, mode in asked.items() if mode != "not-asked"}
+    how.update({cid: (mode, None) for cid, mode in units.items()})
+    return how
+
+
+def read_asked_units(ordering, machine, decided_ids):
+    """unit cell id -> "individual" or "batch": how the person took each unit."""
+    listed = (ordering.get("settled") or {}).get("units")
+    if not isinstance(listed, list):
+        raise OverlayError(
+            "the ordering lists no distribution units, so the approval was given "
+            "without their conclusions on screen; it was built by an earlier "
+            "version -- order the gate again")
+    shown = {u.get("id"): u.get("concluded") for u in listed}
+    if shown != {m.get("id"): m.get("concluded") for m in machine.get("units", [])}:
+        raise OverlayError(
+            "the ordering's distribution units and their conclusions are not this "
+            "deterministic view's; order the gate again from this view")
+    how = {}
+    for unit in listed:
+        cid = unit.get("id")
+        if cid in decided_ids:
+            how[cid] = "individual"
+        elif unit.get("asked") == "approved-once":
+            how[cid] = "batch"
+        else:
+            raise OverlayError(
+                f"cell {cid}: the gate asks about this unit by itself but the spec "
+                "has no decision for it")
+    return how
 
 
 def _outside_cell(mcell, decisions):
@@ -344,7 +381,9 @@ def _final_cell(mcell, decisions, asked=None, batch=None, text_asked=False):
     cid = mcell.get("id")
     how = (asked or {}).get(cid) if cid else None
     if how and how[0] == "batch":
-        cell["human_decision"] = {**batch, "mode": "batch", "sampled": how[1]}
+        cell["human_decision"] = {**batch, "mode": "batch"}
+        if how[1] is not None:
+            cell["human_decision"]["sampled"] = how[1]
     elif cid in decisions:
         d = decisions[cid]
         want = d.get("content_hash")
@@ -392,7 +431,7 @@ def apply_overrides(machine, spec, machine_hash, based_on_path, ordering=None,
         seen.add(m.get("id"))
     units = []
     for m in machine.get("units", []):
-        units.append(_final_cell(m, decisions))
+        units.append(_final_cell(m, decisions, asked, batch))
         seen.add(m.get("id"))
     package = _final_cell(machine["package"], decisions)
     seen.add(machine["package"].get("id"))
@@ -611,8 +650,8 @@ def main(argv=None):
                     help="output conclusion-result.json; with --emit-meta it must be "
                          f"<run>/{STAGED_FINAL} (anything else exits 3, nothing written)")
     ap.add_argument("--ordering", help="the run's gate-ordering/conclusion.json; "
-                    "records in every file cell whether it was decided one at a "
-                    "time or approved once")
+                    "records in every file and unit cell whether it was decided one "
+                    "at a time or approved once")
     ap.add_argument("--interpretation", help="interpretation-result.json; with "
                     "--scan, checks that every licence's text comes from a file "
                     "the gate asked about (required with --emit-meta)")
@@ -697,9 +736,13 @@ def main(argv=None):
               if ordering is not None else
               f"files={len(final['files'])}, "
               f"files_with_a_decision={decided_by_person(final['files'])}")
+    unit_counts = (f"units_decided_one_at_a_time={decided_by_person(final['units'], 'individual')}, "
+                   f"units_approved_once={decided_by_person(final['units'], 'batch')}"
+                   if ordering is not None else
+                   f"units_with_a_decision={decided_by_person(final['units'])}")
     print(
         f"wrote {out} ({counts}, units={len(final['units'])}, "
-        f"units_with_a_decision={decided_by_person(final['units'])}, "
+        f"{unit_counts}, "
         f"package_decision={decided_by_person([final['package']])}, "
         f"resolution_view={len(final.get('resolution_view', []))})",
         file=sys.stderr,

@@ -90,7 +90,7 @@ A run leaves these jobs to you and to your own process.
   the runs for everything you provide are brought together outside it.
 - **Checking the facts about how you use and provide the package** that a
   run does not compare,
-  such as who receives it. Stage 8 assessment names them.
+  such as whether you distribute copies of it. Stage 8 assessment names them.
 - **Taking the actions the obligations call for** beyond what the run's
   `report/` carries.
 - **Checking your own build.** If you provide binaries from your own build
@@ -114,7 +114,7 @@ your legal team or a lawyer.
 | Docker | `docker` on `PATH` | The environment check at start-up stops with exit code 2. Other container runtimes are not supported. |
 | CPU of the computer that runs it | Any | On a CPU other than the one the tool image is built for, the image runs through emulation (QEMU or Rosetta), and the run records the CPU of each and that it was emulated. Which CPU that is, and how to build the image for that case, is under [The tool image](#the-tool-image). |
 | CPU the package is built for | `linux/amd64` | Stage 1 scope asks which CPU the built files run on in what you provide, and stops when it is another one. The build runs for `linux/amd64` only, and a package can build sources that only another CPU uses. |
-| Network and disk | A few GB, once | Building the tool image (about 1.6 GB) needs the network. Where it fetches from is under [What it runs, sends and fetches](#what-it-runs-sends-and-fetches). |
+| Network and disk | A few GB, once | Building the tool image (about 1.7 GB) needs the network. Where it fetches from is under [What it runs, sends and fetches](#what-it-runs-sends-and-fetches). |
 | Package | C or C++ built with GCC | Stage 4 trace builds under GCC with the ESSTRA plugin, at the ESSTRA version fixed in the tool image, which traces what GCC compiles from C and C++. |
 | Package contents | No file an AI agent loads as instructions | A run checks the fetched source, and what its build leaves, for such files and for file names that read like an instruction. What it shows when it finds one is under [Troubleshooting](#troubleshooting). |
 | Model and effort | `opus` and `high` | The check at start-up reads your setting. If it differs, higher included, it shows the lines to type and waits, because these are the values the procedure has been checked under (see Tested with). You may carry on with your setting instead; the run records it with your reason. `opus` is an alias, and the model it points to depends on your Claude Code version. These are the values recommended for Claude Code. In another agent, take them as a reference and choose a model and setting that suit that agent's models. |
@@ -432,9 +432,9 @@ hash matches.
   listed. `report/` carries the notices and license texts; any other action
   they call for is taken outside the run,
   when you provide it. Stage 8 assessment also names the facts about your use that
-  the run did not compare. These include who receives it, whether it is
-  offered over a network and how it links the package. Check those against
-  how you use and provide it.
+  the run did not compare. These include whether you distribute copies of
+  it, whether it is offered over a network and how it links the package.
+  Check those against how you use and provide it.
 - **Everything you provide.** Every run's `report/` holds files of the same names,
   such as `ATTRIBUTION_NOTICES.txt`, so files gathered from several runs into
   one directory overwrite each other, and a package's notices can be lost
@@ -453,6 +453,7 @@ hash matches.
 | Building the image fails to fetch | No network, or a proxy Docker does not know about | See [`containers/README.md`](containers/README.md), "Building the image" |
 | Claude Code asks whether to allow a read outside the working directories, naming a file under the plugin's `skills/` | The run reads the plugin's own instructions, and the plugin is installed outside the directory you started in | Allow that one read ("Yes, but ask again next time", where it is offered). The answer that keeps allowing such reads also holds in your later sessions, for every file outside your working directories |
 | `containers/run.sh` refuses to start (exit code 69) | You started inside the plugin, in your home directory or in `/` | Start from a directory of its own |
+| A step ends with exit code 2 and a traceback, and the message says the call can be made again | A script was called before the file it reads was ready. Nothing was changed | Nothing: the run makes the missing file and calls the script again |
 | A step ends with exit code 70 and a traceback | One of the plugin's scripts fell over: a fault in the tool, not in your answers | Report the script's name and the stage ([Getting help](#getting-help)). The traceback can carry your folders' paths and text from the source, so read it before you paste any of it |
 | The run stops and points to `prepare_workspace.py` | The plugin was loaded from inside a clone of the repository | Install the plugin instead (from a clone, make the files as [Install from files](https://github.com/sony/utadoli#install-from-files) says), and start from an empty directory outside the clone |
 | The run stops at stage 2 source or stage 4 trace and lists file names | The fetched source, or what the build left, holds a file an AI agent loads as instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or a `.claude/` directory) or a name that reads like an instruction; no model has read them | This version leaves such packages out. Check the names shown: such a name is a reason to look at the source more closely |

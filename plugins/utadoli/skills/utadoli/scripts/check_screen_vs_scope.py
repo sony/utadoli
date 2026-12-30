@@ -241,7 +241,7 @@ def template_comments(template):
 
 def screen_was_shown(screen, seen):
     """Whether the choice screen's question and every choice line were shown."""
-    lines = renderer.choice_lines(screen)
+    lines = scope_usage.choice_lines(screen)
     return all(line.rstrip() in seen for line in lines if line.strip())
 
 
