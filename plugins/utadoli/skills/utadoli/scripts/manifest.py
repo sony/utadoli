@@ -956,10 +956,10 @@ def check_gate_enums(gate):
 
     The allowed values are read from ``schemas/v1/manifest.json`` ($defs.gate) so
     the ledger's write path and the schema keep one copy of the vocabulary -- no
-    second value list to drift. Membership only: ``kind`` and ``decision`` are
-    each checked against their own enum, not against each other (v1 convention,
-    the schema's gate description). A missing ``kind``/``decision`` is ``None``,
-    in neither set, so absence also fails closed (the schema requires both).
+    second value list to drift. Membership only; which decision goes with which
+    stage is ``check_gate_of_stage``'s. A missing ``kind``/``decision`` is
+    ``None``, in neither set, so absence also fails closed (the schema requires
+    both).
     """
     from validate import default_schema_dir  # sibling; stdlib-only at import time
     schema = json.loads((default_schema_dir() / "manifest.json").read_text(encoding="utf-8"))
@@ -973,6 +973,90 @@ def check_gate_enums(gate):
         bad.append(f"decision={gate.get('decision')!r} not in {sorted(decisions)}")
     if bad:
         raise ValueError("ledger gate outside schema enum -- " + "; ".join(bad))
+
+
+# What a person's answer can be recorded as at a stage whose gate asks one
+# (MANUAL_APPROVAL_STAGES). Every other stage advances by itself.
+MANUAL_DECISIONS = ("approved", "needs-review", "blocked", "sent-back")
+
+
+def gate_kind(stage):
+    """The kind of ``stage``'s gate: it follows from the stage alone."""
+    return "manual-approval" if stage in MANUAL_APPROVAL_STAGES else "auto-advance"
+
+
+def auto_decision(outcome, carried):
+    """The decision an auto-advance gate records: it follows from the stage's
+    own result, so no caller chooses it."""
+    if outcome != "success":
+        return "failed-closed"
+    return "carried-forward" if carried else "auto-advanced"
+
+
+def check_gate_of_stage(entry):
+    """Fail closed (``ValueError``) when a gate is not one its stage can record.
+
+    A gate that advances by itself has one right kind and one right decision,
+    and a person's gate is never recorded as having advanced by itself. The
+    ledger is append-only, so a wrong one (an automatic stage recorded as
+    ``approved``, by nobody) would stand for good; before the entry is written
+    it is one more attempt at the record.
+    """
+    stage, outcome = entry.get("stage"), entry.get("outcome")
+    gate = entry.get("gate") or {}
+    kind, decision = gate.get("kind"), gate.get("decision")
+    if kind != gate_kind(stage):
+        raise ValueError(
+            f"stage {stage!r} has the gate kind {gate_kind(stage)!r}, not {kind!r}. "
+            f"Nothing was written; correct the gate and record again")
+    if kind == "manual-approval":
+        if decision not in MANUAL_DECISIONS:
+            raise ValueError(
+                f"stage {stage!r} asks a person, so its decision is what the person "
+                f"answered ({', '.join(MANUAL_DECISIONS)}), not {decision!r}. "
+                f"Nothing was written; correct the gate and record again")
+        if decision == "approved" and outcome != "success":
+            raise ValueError(
+                f"stage {stage!r} is recorded as approved, but its outcome is "
+                f"{outcome!r}. Nothing was written")
+        if decision != "approved" and "attestation-record.json" in (
+                entry.get("produced") or []):
+            raise ValueError(
+                f"the entry holds the signature record, which only an approval "
+                f"makes, but its decision is {decision!r}. Nothing was written; "
+                f"record it as approved")
+        return
+    carried = gate.get("carried_exceptions")
+    if not isinstance(carried, list) and entry.get("exception_count"):
+        raise ValueError(
+            f"exception_count={entry['exception_count']!r} but the gate carries no "
+            f"list: an auto-advance gate names each exception it carries forward "
+            f"(gates.md, Carrying exceptions). Nothing was written; put "
+            f"carried_exceptions in the gate file and record again")
+    want = auto_decision(outcome, carried)
+    if decision != want:
+        raise ValueError(
+            f"stage {stage!r} advances by itself, and this result is recorded as "
+            f"{want!r}, not {decision!r}. Nothing was written; leave the decision "
+            f"out (finalize_and_record.py fills it in) or give {want!r}, and "
+            f"record again")
+
+
+def check_completeness_and_markers(entry):
+    """Fail closed (``ValueError``) when ``completeness`` and ``markers`` say
+    different things: ``partial`` is a result something was left out of, and a
+    marker names what."""
+    completeness, markers = entry.get("completeness"), entry.get("markers")
+    if completeness == "partial" and not markers:
+        raise ValueError(
+            "completeness is 'partial' but markers is empty: name what the result "
+            "leaves out, or say 'complete'. An exception carried forward is not a "
+            "reason to say 'partial'. Nothing was written")
+    if completeness == "complete" and markers:
+        raise ValueError(
+            "completeness is 'complete' but markers name something the result "
+            "leaves out: say 'partial', or leave markers empty. An exception "
+            "carried forward is not a marker. Nothing was written")
 
 
 def upstream_closure(stage):
@@ -1399,6 +1483,46 @@ def check_ledger_entry(run, entry, displayed_evidence=True):
                         displayed_evidence=displayed_evidence)
 
 
+def check_ledger_invariants(run, doc):
+    """Refuse (``ValueError``) an entry the run's consistency check would stop
+    the run for.
+
+    ``check_run_consistency.py`` reads the ledger after the entry is in it, and
+    an append-only ledger cannot take the entry back, so a slip it finds in an
+    entry -- a hash copied wrong, a mistyped exception id, a time from another
+    stage -- is a stop. Its own functions are asked here, before the entry is
+    written, over the last entry of ``doc``. Only what that entry adds is
+    refused: a fault an earlier entry already holds is the check's to report,
+    and must not keep the run from recording what comes after.
+    """
+    import check_run_consistency as consistency  # sibling; it imports this module
+    run = Path(run)
+    entry = doc["ledger"][-1]
+    # The result as it will stand once this stage is finalized: the staged file
+    # while there is one, the final one after the move.
+    aggregation = "stages/aggregation-result.json"
+    results = {aggregation: consistency.load_json(run / ".staging" / aggregation)
+               or consistency.load_json(run / aggregation)}
+    before = dict(doc, ledger=doc["ledger"][:-1])
+    found = []
+    for check in (consistency.inv_i5_inputs_hash_recompute,
+                  consistency.inv_i8_resolutions_reference_carried,
+                  consistency.inv_i9_dispositions_were_displayed,
+                  consistency.inv_i11_ledger_times_move_forward,
+                  consistency.inv_i12_aggregation_exceptions_are_per_match):
+        known = set(check(run, {"manifest": before, "result_docs": results})[0])
+        found += [line for line in
+                  check(run, {"manifest": doc, "result_docs": results})[0]
+                  if line not in known]
+    foreign = consistency.foreign_spellings(run)
+    found += consistency.unopenable_addresses("the entry", entry, foreign)
+    if found:
+        raise ValueError(
+            "the ledger entry was not appended: the run's own check would stop "
+            "the run for it. Nothing was written; correct the result-meta or the "
+            "gate, and record again:\n  " + "\n  ".join(found))
+
+
 def _prospective_ledger(run, entry, displayed_evidence=True):
     """The manifest with ``entry`` appended, checked and validated, not written.
 
@@ -1408,6 +1532,8 @@ def _prospective_ledger(run, entry, displayed_evidence=True):
     check_gate_enums(entry.get("gate") or {})
     check_send_back(entry.get("gate") or {}, entry.get("stage"))
     check_exception_count(entry.get("exception_count"), entry.get("gate") or {})
+    check_gate_of_stage(entry)
+    check_completeness_and_markers(entry)
     check_produced_places(entry.get("produced"))
     doc = load(run)
     if displayed_evidence:
@@ -1436,6 +1562,7 @@ def _prospective_ledger(run, entry, displayed_evidence=True):
     entry["seq"] = (max(seqs) + 1) if seqs else 1
     doc.setdefault("ledger", []).append(entry)
     validate_document(doc)
+    check_ledger_invariants(run, doc)
     return doc
 
 

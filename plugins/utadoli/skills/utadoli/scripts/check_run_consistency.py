@@ -1259,7 +1259,7 @@ def inv_i14_verification_grounds_resolve(run_dir, art):
 SENTENCE_FIELDS = ("note", "comment", "item")
 
 
-def human_wording_slots(run_dir):
+def human_wording_slots(run_dir, incoming):
     """Every object in the run that records a sentence as the person's.
 
     Returns ``[(artifact, where, obj)]`` -- the artifact's file name, a readable
@@ -1267,15 +1267,20 @@ def human_wording_slots(run_dir):
     annotations, assessment's units and annotations, verification's checks, the
     attestation's acknowledged points, and **the manifest's two off-spec reasons**
     (the start-up gate's reason for carrying the run away from the
-    specified model or setting is the person's sentence too).
+    specified model or setting is the person's sentence too). ``incoming`` holds
+    result files about to be finalized, by their final path: each is read
+    instead of the one in the run.
     """
     slots = []
+
+    def standing(name):
+        return incoming[name] if name in incoming else load_json(run_dir / name)
 
     def add(artifact, where, obj):
         if isinstance(obj, dict):
             slots.append((artifact, where, obj))
 
-    doc = load_json(run_dir / "conclusion-result.json")
+    doc = standing("conclusion-result.json")
     if doc:
         for key in ("files", "units"):
             for index, cell in enumerate(doc.get(key) or []):
@@ -1285,14 +1290,14 @@ def human_wording_slots(run_dir):
             (doc.get("package") or {}).get("human_decision"))
         for index, note in enumerate(doc.get("annotations") or []):
             add("conclusion-result.json", f"annotations[{index}]", note)
-    doc = load_json(run_dir / "assessment-result.json")
+    doc = standing("assessment-result.json")
     if doc:
         for index, unit in enumerate(doc.get("units") or []):
             add("assessment-result.json", f"units[{index}].human_decision",
                 unit.get("human_decision"))
         for index, note in enumerate(doc.get("annotations") or []):
             add("assessment-result.json", f"annotations[{index}]", note)
-    doc = load_json(run_dir / "verification-result.json")
+    doc = standing("verification-result.json")
     if doc:
         for index, check in enumerate(doc.get("checks") or []):
             add("verification-result.json", f"checks[{index}].human_decision",
@@ -1419,8 +1424,10 @@ def inv_i15_recorded_wording_is_the_confirmed_one(run_dir, art):
 
     Returns `(violations, note)`.
     """
-    slots = human_wording_slots(run_dir)
-    signed = signature_is_on_this_result(run_dir)
+    incoming = (art or {}).get("incoming") or {}
+    slots = human_wording_slots(run_dir, incoming)
+    # A verification result about to be put in place has no signature on it yet.
+    signed = "verification-result.json" not in incoming and signature_is_on_this_result(run_dir)
     if not signed:
         slots = [slot for slot in slots if slot[0] != "attestation-record.json"]
     if not slots:
@@ -1610,6 +1617,32 @@ def _shown_address(value):
     return f"a {len(value)}-character string starting {value[:9]!r} (not printed)"
 
 
+def unopenable_addresses(rel, document, foreign):
+    """I16 over one record: the strings in it that name a run-internal thing by
+    an address a later reader cannot open. ``rel`` is the record's final path."""
+    violations = []
+    for pointer, value in walk_strings(document):
+        if "\n" in value:
+            continue
+        if rel == "manifest.json" and STOP_POINTER.match(pointer) \
+                and value.startswith(STOPPED_NAMES_PREFIX):
+            continue
+        if value.startswith(".staging/") or "/.staging/" in value:
+            violations.append(
+                f"I16 {rel} names a staged address at {pointer}: {_shown_address(value)}. "
+                f"finalize renames the artifact out of .staging/, so this "
+                f"address cannot be opened once the run is closed"
+            )
+        elif any(value.startswith(spelling) for spelling in foreign):
+            violations.append(
+                f"I16 {rel} names a run-internal path from outside the run "
+                f"at {pointer}: {_shown_address(value)}. The run's own index and the final "
+                f"gate's grounds spell these relative to the run directory, "
+                f"so a reader who moves the run cannot follow this one"
+            )
+    return violations
+
+
 def inv_i16_addresses_are_run_relative_and_final(run_dir, art):
     """Records inside the run name run-internal things run-relatively, by their
     post-finalize names.
@@ -1656,25 +1689,7 @@ def inv_i16_addresses_are_run_relative_and_final(run_dir, art):
                 continue  # a malformed record is I-something-else's finding
             record_read(path, hashlib.sha256(raw).hexdigest())
             scanned += 1
-            for pointer, value in walk_strings(document):
-                if "\n" in value:
-                    continue
-                if (rel == "manifest.json" and STOP_POINTER.match(pointer)
-                        and value.startswith(STOPPED_NAMES_PREFIX)):
-                    continue
-                if value.startswith(".staging/") or "/.staging/" in value:
-                    violations.append(
-                        f"I16 {rel} names a staged address at {pointer}: {_shown_address(value)}. "
-                        f"finalize renames the artifact out of .staging/, so this "
-                        f"address cannot be opened once the run is closed"
-                    )
-                elif any(value.startswith(spelling) for spelling in foreign):
-                    violations.append(
-                        f"I16 {rel} names a run-internal path from outside the run "
-                        f"at {pointer}: {_shown_address(value)}. The run's own index and the final "
-                        f"gate's grounds spell these relative to the run directory, "
-                        f"so a reader who moves the run cannot follow this one"
-                    )
+            violations += unopenable_addresses(rel, document, foreign)
     note = None
     if not scanned:
         note = ("I16 note: this run has no records to read, so no address was "
@@ -1996,6 +2011,53 @@ def inv_i21_units_hold_their_files_licenses(run_dir, art):
     return violations, note
 
 
+def would_stop_once_finalized(run_dir, incoming):
+    """What I3, I15 and I16 would say of result files about to be finalized.
+
+    ``incoming`` maps each file's final path to its decoded content.
+    ``finalize.py`` asks before it moves anything: once a file is in place and
+    the ledger names it, the same finding is a stop, and until then it is a file
+    to correct. The rules are these invariants' own; only what the incoming
+    files bring is returned, so a fault the run already holds keeps nothing out.
+    """
+    places = {Path(glob).parent for glob in RECORD_GLOBS}
+    records = {rel: doc for rel, doc in incoming.items()
+               if rel not in RECORD_SPELLING_EXEMPT and Path(rel).parent in places}
+    pointing = {rel: records[rel] for rel in RESULT_FILES if rel in records}
+    found = list(inv_i3_based_on_resolves(run_dir, {"result_docs": pointing})[0])
+    foreign = foreign_spellings(run_dir)
+    for rel, doc in sorted(records.items()):
+        found += unopenable_addresses(rel, doc, foreign)
+    already = set(inv_i15_recorded_wording_is_the_confirmed_one(run_dir, {})[0])
+    found += [line for line in inv_i15_recorded_wording_is_the_confirmed_one(
+                  run_dir, {"incoming": records})[0]
+              if line not in already or any(rel in line for rel in records)]
+    return found
+
+
+# The stages that come after the captured build files are incorporated.
+PAST_THE_INCORPORATION = frozenset({"interpretation", "aggregation", "conclusion", "assessment",
+                                    "report", "verification"})
+
+
+def i2_not_asked_yet(_run_dir, _art):
+    """I2's line in the report while ``captured_files_are_due`` says no."""
+    return [], ("I2 note: not asked, since no stage from interpretation on is "
+                "recorded after the last trace")
+
+
+def captured_files_are_due(art):
+    """Whether I2 can hold yet: the captured build files are incorporated into
+    materials between trace and interpretation, so not before the ledger holds
+    an interpretation, or a stage past it, after the last trace. A ledger with
+    no entry says nothing about it, and I2 is then asked."""
+    ledger = (art.get("manifest") or {}).get("ledger") or []
+    since = []
+    for entry in ledger:
+        since = [] if entry.get("stage") == "trace" else [*since, entry.get("stage")]
+    return not ledger or any(stage in PAST_THE_INCORPORATION for stage in since)
+
+
 REGISTRY = [
     ("I1", "resolution_view entries are backed by files[] cells", inv_i1_resolution_view_cells),
     ("I2", "captured build files are incorporated into materials, by hash and by path", inv_i2_captured_in_materials),
@@ -2163,6 +2225,11 @@ def main(argv=None):
     # precondition already ran them (``--stage assessment``), and a report/ left
     # by an earlier attempt is about to be replaced, so they do not run there.
     registry = [] if args.stage in ("trace", "report-plan") else REGISTRY
+    # The same holds when the call names another stage by a slip: a finding that
+    # is only early would stop the run. Interpretation's own precondition asks I2.
+    if not captured_files_are_due(art):
+        registry = [(inv_id, desc, i2_not_asked_yet if inv_id == "I2" else fn)
+                    for inv_id, desc, fn in registry]
     for inv_id, desc, fn in registry:
         # An invariant may return `(violations, note)` instead of a bare list. The
         # note says what it could NOT check, so a clean result never reads as

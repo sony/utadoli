@@ -446,7 +446,7 @@
     },
     "gate": {
       "type": "object",
-      "description": "This stage's gate. An auto-advance gate advances automatically; a manual-approval gate needs a person's approval. The correspondence between kind and decision is not enforced in v1 (convention only).",
+      "description": "This stage's gate. An auto-advance gate advances automatically; a manual-approval gate needs a person's approval. Which kind and decision a stage can record is held where the entry is written (manifest.py, check_gate_of_stage), not by this schema.",
       "required": ["kind", "decision"],
       "additionalProperties": false,
       "properties": {

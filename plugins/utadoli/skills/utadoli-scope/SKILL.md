@@ -173,7 +173,8 @@ per thing. When the person asks for one, run `scope_refusals.py --asked <kind>
 `scope_refusals.py --scope <distribution-scope.yaml>` alongside `validate.py`;
 exit 1 means it holds one, so do not confirm it. Either way, say every paragraph
 printed in the person's language, in the order printed, adding none and
-dropping none, and keep the value as printed. Exit 2 prints nothing: then say
+dropping none, and keep the value as printed. Exit 2 prints nothing on standard output. When the last line of
+its error output starts with `entry.py:`, do what that line says; otherwise say
 that the value cannot be declared in this version, and write the empty refusal
 to the run's notes file.
 

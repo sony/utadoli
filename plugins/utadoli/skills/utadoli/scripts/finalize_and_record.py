@@ -25,9 +25,11 @@ decision:
   3. append it (``manifest.py``'s ``append_ledger_entry`` -- the same
      append-only path; ``seq`` is assigned there).
 
-It does NOT run the gate or decide anything -- the gate decision (kind,
-decision, by, carried_exceptions, resolutions) is an input, produced by the
-person / LLM at the gate (gate judgement is never mechanized).
+It does NOT run the gate or decide anything a person decides: a manual-approval
+gate's decision, who gave it, and how each item was disposed of are an input
+(gate judgement is never mechanized). An auto-advance gate's kind and decision
+are nobody's judgement -- they follow from the stage and its result -- so this
+tool fills them in, and refuses a given value that says otherwise.
 
 **At a manual-approval gate the three steps cannot run as one call**, because the
 decision the entry has to carry does not exist until the gate has been held, and
@@ -44,9 +46,10 @@ moved: the ledger then records what the person approved, not what happens to be
 on disk afterwards.
 
 The gate object comes from ``--gate FILE`` (a JSON object) and/or the inline
-``--gate-kind`` / ``--gate-decision`` (inline wins on a clash) -- ``kind`` and
-``decision`` are required from one of the two. The inline pair alone serves the
-auto-advance stages only: a manual-approval entry has to carry what the gate
+``--gate-kind`` / ``--gate-decision`` (inline wins on a clash). ``kind`` may be
+left out everywhere, and an auto-advance stage needs no gate at all unless it
+carries exceptions; its gate file then holds ``carried_exceptions`` alone. A
+manual-approval entry needs the person's ``decision``, and has to carry what the gate
 showed (``displayed``), which only a gate file or ``--gate-from-seq`` brings,
 and without it the call is refused at the door. ``--gate-from-seq N`` records the
 same gate as ledger entry N again after the stage was re-run (``gate_from_seq``):
@@ -58,16 +61,17 @@ answered with a choice that sends the run back, and the entry names the stage
 it goes again from (``manifest.check_send_back``; gates.md, send-back).
 
 CLI: ``finalize_and_record.py --run DIR --meta META.json
-        (--gate GATE.json | --gate-kind K --gate-decision D
-         | --gate-from-seq N --gate-decision D) [--sent-back-to STAGE] [--no-register]
+        [--gate GATE.json | --gate-from-seq N --gate-decision D]
+        [--gate-kind K] [--gate-decision D] [--sent-back-to STAGE] [--no-register]
         [--also-produced PATH ...] [--started-at ISO8601]
         [--already-finalized FINALIZED.json]``
 Output: ``{"seq","produced","gate","finalized"}`` on stdout.
 Exit: 0 ok; 2 usage / load / missing required field, an ``exception_count``
-that disagrees with the gate's ``carried_exceptions``, a dispatcher's
-result-meta that does not go with its record, or any refusal the ledger's
-append would give -- the whole manifest checked against the schema with the
-entry in it (all checked before anything is finalized or written, so the run is
+that disagrees with the gate's ``carried_exceptions``, a dispatcher's, scan's or
+trace's result-meta that does not go with its record, or any refusal the ledger's
+append would give -- a gate that is not one the stage can record, an entry the
+run's consistency check would stop the run for, the whole manifest checked
+against the schema with the entry in it (all checked before anything is finalized or written, so the run is
 left as it was); 3 finalize hash mismatch or
 missing staged file, or an ``--already-finalized`` file whose bytes moved
 (fail-closed); 4 finalized but not recorded: the manifest is missing, or (fused
@@ -86,8 +90,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from finalize import FinalizeError, final_relpath, finalize_staged  # noqa: E402
 from hash import hash_path  # noqa: E402
 from manifest import (  # noqa: E402
-    append_ledger_entry, check_exception_count, check_gate_enums,
-    check_ledger_entry, check_produced_places, check_send_back, now_iso,
+    append_ledger_entry, auto_decision, check_exception_count, check_gate_enums,
+    check_ledger_entry, check_produced_places, check_send_back, gate_kind, now_iso,
 )
 
 # Ledger-entry fields carried straight from the result-meta (run-and-manifest.md).
@@ -227,6 +231,58 @@ def gate_from_seq(run, seq, stage):
 _DISPATCHER_COMPLETE = ("extracted", "no-declaration", "no-manifest")
 
 
+def staged_record(run, stage):
+    """The stage's own record as staged, or None when it is not there (finalize
+    names a missing file itself) or cannot be read (its format check does)."""
+    try:
+        record = json.loads((Path(run) / ".staging" / "stages" / f"{stage}-result.json")
+                            .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def check_scan_and_trace_meta(run, meta):
+    """The scan's and the trace's ``completeness`` against their own records.
+
+    The scan left something out exactly when a file's ``scan_status`` is not
+    ``scanned``. A trace whose record traced every file it lists, with no
+    involved file it could not secure, left nothing out but a unit that has no
+    line in the record; a marker then names that unit. When the record itself
+    shows something left, which of it matters is the stage's to say.
+    """
+    stage = meta.get("stage")
+    if stage not in ("scan", "trace") or meta.get("outcome") != "success":
+        return
+    record = staged_record(run, stage)
+    if record is None:
+        return
+    if stage == "scan":
+        left = [f for f in record.get("scanned_files") or []
+                if isinstance(f, dict) and f.get("scan_status", "scanned") != "scanned"]
+        want = "partial" if left else "complete"
+        why = (f"{len(left)} file(s) have a scan_status other than scanned"
+               if left else "every file's scan_status is scanned")
+    else:
+        whole = record.get("trace_status") in ("traced", "no-build") and not any(
+            not b.get("traced") or b.get("unsecured_involved_files")
+            for b in record.get("binaries") or [] if isinstance(b, dict))
+        listed = {b.get("path") for b in record.get("binaries") or []
+                  if isinstance(b, dict)}
+        unlisted = [m for m in meta.get("markers") or [] if isinstance(m, str)
+                    and m.startswith("untraced:") and m.partition(":")[2] not in listed]
+        if not whole or unlisted:
+            return
+        want, why = "complete", ("every file it lists is traced and secured; a unit "
+                                 "with no line in it is named by a marker "
+                                 "untraced:<the unit>")
+    if meta.get("completeness") != want:
+        raise ValueError(
+            f"the {stage}'s record says completeness {want!r} ({why}), and the "
+            f"result-meta says {meta.get('completeness')!r}. Correct completeness "
+            f"and markers in the result-meta and call again. Nothing was moved")
+
+
 def check_dispatcher_meta(run, meta):
     """The dispatcher's ``completeness`` and ``markers`` against its own record.
 
@@ -253,7 +309,7 @@ def check_dispatcher_meta(run, meta):
             f"result-meta and call again: {json.dumps(want)}")
 
 
-def resolve_gate(args, stage=None):
+def resolve_gate(args, stage=None, outcome=None, exception_count=None):
     gate = {}
     if args.gate_from_seq is not None:
         if args.gate:
@@ -279,10 +335,27 @@ def resolve_gate(args, stage=None):
         gate["decision"] = args.gate_decision
     if args.sent_back_to is not None:
         gate["sent_back_to"] = args.sent_back_to
-    if "kind" not in gate or "decision" not in gate:
+    # What follows from the stage is not asked of the caller: every gate's kind,
+    # and an auto-advance gate's decision. A value that is given is checked
+    # against the same rule, not overwritten (manifest.check_gate_of_stage).
+    gate.setdefault("kind", gate_kind(stage))
+    if gate_kind(stage) == "auto-advance":
+        if not exception_count:
+            gate.setdefault("carried_exceptions", [])
+        gate.setdefault("decision", auto_decision(outcome, gate.get("carried_exceptions")))
+    if gate_kind(stage) != gate["kind"]:
+        raise UsageError(f"stage {stage!r} has the gate kind {gate_kind(stage)!r}, "
+                         f"not {gate.get('kind')!r}; leave the kind out")
+    if gate["kind"] == "manual-approval" and outcome == "failure" \
+            and "displayed" not in gate:
         raise UsageError(
-            "gate needs both kind and decision "
-            "(via --gate FILE or --gate-kind/--gate-decision)"
+            f"stage {stage!r} asks a person, and a result that failed before the "
+            f"gate was held has no person's answer to record, so it gets no ledger "
+            f"entry (delegation.md, Failure and degradation)")
+    if "decision" not in gate:
+        raise UsageError(
+            f"stage {stage!r} asks a person, so its gate needs the decision the "
+            f"person's answer gives (in --gate FILE, or --gate-decision)"
         )
     if gate.get("kind") == "manual-approval" and "displayed" not in gate:
         # The schema requires it of a manual-approval entry, and the inline
@@ -349,10 +422,13 @@ def main(argv=None):
         # an annotation, so the value is checked at the door instead -- a stage's
         # field is contracted down to the kind of value it carries.
         try:
-            datetime.fromisoformat(args.started_at.replace("Z", "+00:00"))
+            if datetime.fromisoformat(
+                    args.started_at.replace("Z", "+00:00")).tzinfo is None:
+                raise ValueError("no offset")
         except ValueError:
             print(f"finalize_and_record: --started-at is not an ISO 8601 "
-                  f"date-time: {args.started_at!r}", file=sys.stderr)
+                  f"date-time with its offset (YYYY-MM-DDThh:mm:ssZ): "
+                  f"{args.started_at!r}", file=sys.stderr)
             return 2
 
     also_produced = []
@@ -374,7 +450,11 @@ def main(argv=None):
         return 2
 
     try:
-        gate = resolve_gate(args, stage=meta.get("stage"))
+        if not isinstance(meta, dict):
+            raise UsageError("--meta must be a JSON object")
+        gate = resolve_gate(args, stage=meta.get("stage"),
+                            outcome=meta.get("outcome"),
+                            exception_count=meta.get("exception_count"))
     except UsageError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2
@@ -393,6 +473,7 @@ def main(argv=None):
         check_exception_count(meta.get("exception_count"), gate)
         check_produced_places(also_produced)
         check_dispatcher_meta(args.run, meta)
+        check_scan_and_trace_meta(args.run, meta)
     except ValueError as e:
         print(f"finalize_and_record: {e}", file=sys.stderr)
         return 2

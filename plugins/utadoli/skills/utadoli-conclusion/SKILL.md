@@ -737,7 +737,8 @@ kind allows is the tool's, never yours:
 - last, that their other answers stay as given and the gate goes on once this
   one is answered.
 
-Check the new answer the same way. Exit 2 means the check could not run on this
+Check the new answer the same way. Exit 2 means the check could not run. When its
+last line starts with `entry.py:`, do what that line says. Otherwise it is this
 machine: say that it is the environment and that **their answer has not been
 judged** -- never that it was wrong -- run it again as the printed `fix` says, and
 take no further item until it runs. One name per screen: an expression with two

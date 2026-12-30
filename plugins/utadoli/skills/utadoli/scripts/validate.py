@@ -352,6 +352,16 @@ def main(argv=None):
     ap.add_argument("instance", help="path to the instance to validate (JSON, or YAML for .yaml/.yml)")
     args = ap.parse_args(argv)
 
+    # A record of the run has one schema, so naming another is a slip of the
+    # call, not a fault of the record: refused as usage, where the mismatch
+    # would otherwise read as a tool's output failing its own format -- a stop.
+    contracted = SCHEMA_BY_FINAL_PATH.get(_PLACE_BY_NAME.get(Path(args.instance).name))
+    if contracted is not None and args.schema != contracted:
+        print(f"validate: {Path(args.instance).name} is checked against --schema "
+              f"{contracted}, not {args.schema}. Nothing was checked; call again "
+              f"with that name", file=sys.stderr)
+        return 2
+
     schema_dir = Path(args.schema_dir) if args.schema_dir else default_schema_dir()
     schema_path = schema_dir / f"{args.schema}.json"
     if not schema_path.exists():

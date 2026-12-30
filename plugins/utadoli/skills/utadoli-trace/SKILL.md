@@ -389,7 +389,9 @@ archive, told by its first bytes, that is not upstream material as it is.
 When there is compiled output and nothing the build made carries a record,
 the recipe called the compiler around the wrappers (by an absolute path, or by
 a name other than `cc`, `gcc`, `g++` and `c++`), and `observe` stops with exit
-2, saying so. Return `outcome: failure` with that line: the person fixes the
+2, saying so. (A 2 whose last line starts with `entry.py:` is another thing: the
+script fell over, and that line says what to do.) Return `outcome: failure` with
+the line that says so: the person fixes the
 scope's `build.steps`, which a re-run of this stage then builds. When that
 output was made by a compiler ESSTRA does not instrument (Rust, Go, clang,
 read from the ELF file), no recipe gives it a record, so `observe` records
