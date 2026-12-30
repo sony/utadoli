@@ -370,9 +370,9 @@ field names / stage numbers on screen.
      back to stage 7 conclusion when a concluded license is wrong, or accept it
      -- as intended, or settled by someone the person names, whose issue or
      document URL goes in `references`.
-   - `usage-unknown` (`assessment-item-usage-unknown`): send it back to stage 1 scope to declare the value, or
-     accept it (the obligations stay as listed: the unknown value was already
-     read as the answer under which more obligations apply).
+   - `usage-unknown` (`assessment-item-usage-unknown`): accept it (the obligations stay as
+     listed: the unknown value was already read as the answer under which more
+     obligations apply), or send it back to stage 1 scope to declare the value.
 
    Then
    the [For information] screen of what the obligation data says in its own
