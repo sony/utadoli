@@ -106,7 +106,7 @@
     },
     "left_to_the_provider": {
       "type": "array",
-      "description": "What the licenses ask of whoever provides the software, which no file in the run shows and this stage therefore does not check. These are the actions whose place (assessment's materialized_in) is constraint or manual. Left out are keep-notices-and-rights, which the unconditional notices check covers, and the four whose deliverable this version does not prepare (provide-source, disclose-on-network-use, provide-installation-information, state-modifications). One entry per unit and action. They do not move the gate and the signature does not cover them; REPORT.md and the signing screen name them. Written even when empty.",
+      "description": "What the licenses ask of whoever provides the software, which no file in the run shows and this stage therefore does not check. Two kinds of action are here. The first is those whose place (assessment's materialized_in) is constraint or manual, except keep-notices-and-rights, which the unconditional notices check covers. The second is the four whose deliverable this version does not prepare: provide-source, disclose-on-network-use, provide-installation-information and state-modifications. These keep the place assessment gave them, source-or-offer or report-notice. One entry per unit and action. They do not move the gate and the signature does not cover them; REPORT.md and the signing screen name them. Written even when empty.",
       "items": {
         "type": "object",
         "required": ["unit", "action", "materialized_in", "from_licenses", "obligations"],
@@ -114,7 +114,10 @@
         "properties": {
           "unit": { "type": "string" },
           "action": { "type": "string", "description": "assessment's action vocabulary." },
-          "materialized_in": { "enum": ["constraint", "manual"] },
+          "materialized_in": {
+            "enum": ["report-notice", "source-or-offer", "constraint", "manual"],
+            "description": "assessment's place for the action, copied unchanged."
+          },
           "from_licenses": { "type": "array", "items": { "type": "string" } },
           "depends_on_choice": { "type": "string" },
           "obligations": {
